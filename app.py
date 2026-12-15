@@ -1,4 +1,5 @@
 import os
+import io
 import mimetypes
 import pandas as pd
 import gradio as gr
@@ -202,19 +203,29 @@ custom_css = """
     flex: 0 0 16px !important;
     stroke: #c4c7c5 !important;
 }
+
+#csv_payload_box {
+    display: none !important;
+}
 """
 
-# JS to place '+' inside #chat_input, overlay #plus_menu without shifting layout, and open PNG/image & CSV pickers reliably
+# JS to place '+' inside #chat_input, overlay #plus_menu without shifting layout, and read PNG/image & CSV reliably
 setup_js = """
 () => {
-    const pushFileToGradioInput = (selector, file) => {
-        const grInput = document.querySelector(selector);
-        if (!grInput) return false;
-        const dt = new DataTransfer();
-        dt.items.add(file);
-        grInput.files = dt.files;
-        grInput.dispatchEvent(new Event("change", { bubbles: true }));
-        grInput.dispatchEvent(new Event("input", { bubbles: true }));
+    const pushValueToHiddenTextbox = (boxId, value) => {
+        const wrapper = document.getElementById(boxId);
+        if (!wrapper) return false;
+        const input = wrapper.querySelector("textarea, input[type='text']");
+        if (!input) return false;
+        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set
+            || Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+        if (setter) {
+            setter.call(input, value);
+        } else {
+            input.value = value;
+        }
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
         return true;
     };
 
@@ -231,7 +242,14 @@ setup_js = """
             input.addEventListener("change", () => {
                 const file = input.files && input.files[0];
                 if (!file) return;
-                pushFileToGradioInput("#gradio_image_picker input[type='file']", file);
+                const grImgInput = document.querySelector("#gradio_image_picker input[type='file']");
+                if (grImgInput) {
+                    const dt = new DataTransfer();
+                    dt.items.add(file);
+                    grImgInput.files = dt.files;
+                    grImgInput.dispatchEvent(new Event("change", { bubbles: true }));
+                    grImgInput.dispatchEvent(new Event("input", { bubbles: true }));
+                }
                 input.value = "";
             });
         }
@@ -248,10 +266,12 @@ setup_js = """
             input.style.display = "none";
             document.body.appendChild(input);
 
-            input.addEventListener("change", () => {
+            input.addEventListener("change", async () => {
                 const file = input.files && input.files[0];
                 if (!file) return;
-                pushFileToGradioInput("#gradio_csv_picker input[type='file']", file);
+                const text = await file.text();
+                const payload = JSON.stringify({ name: file.name, content: text });
+                pushValueToHiddenTextbox("csv_payload_box", payload);
                 input.value = "";
             });
         }
@@ -375,11 +395,13 @@ CATALOG:
 """
 
 
-def parse_csv_path(csv_path: str) -> tuple[str, str]:
+def parse_csv_content(csv_content: str, file_name: str = "catalog.csv") -> tuple[str, str]:
     try:
-        df_uploaded = pd.read_csv(csv_path)
+        df_uploaded = pd.read_csv(io.StringIO(csv_content))
+        if df_uploaded.empty:
+            return default_catalog_csv, f"CSV '{file_name}' is empty. Reverted to default catalog."
         csv_text = df_uploaded.to_csv(index=False)
-        return csv_text, f"Loaded custom catalog ({len(df_uploaded)} products)."
+        return csv_text, f"Loaded custom catalog ({len(df_uploaded)} products) from {file_name}."
     except Exception as e:
         return default_catalog_csv, f"Could not read CSV ({e}). Reverted to default catalog."
 
@@ -485,20 +507,29 @@ def send_photo_with_prompt(img_path, photo_prompt, history, current_catalog_csv,
     )
 
 
-def handle_csv_selected(csv_path, history, current_catalog_csv, current_status):
+def handle_csv_payload(payload_str, history, current_catalog_csv, current_status):
     history = list(history or [])
-    if not csv_path:
-        return None, current_catalog_csv, current_status, history
+    if not payload_str or not payload_str.strip():
+        return "", current_catalog_csv, current_status, history
 
-    active_csv, status_msg = parse_csv_path(csv_path)
+    import json
+    try:
+        data = json.loads(payload_str)
+        file_name = data.get("name") or "catalog.csv"
+        csv_content = data.get("content") or ""
+    except Exception:
+        file_name = "catalog.csv"
+        csv_content = payload_str
+
+    active_csv, status_msg = parse_csv_content(csv_content, file_name=file_name)
     reply = respond_to_customer(
         "I just uploaded a new CSV catalog. Please confirm it is loaded and summarize what's available.",
         history,
         active_csv,
     )
-    history.append({"role": "user", "content": f"Uploaded catalog: {os.path.basename(csv_path)}"})
+    history.append({"role": "user", "content": f"Uploaded catalog: {file_name}"})
     history.append({"role": "assistant", "content": reply})
-    return None, active_csv, status_msg, history
+    return "", active_csv, status_msg, history
 
 
 def chat_step(submission, history, current_catalog_csv, current_status):
@@ -519,7 +550,11 @@ def chat_step(submission, history, current_catalog_csv, current_status):
         if not f_path:
             continue
         if f_path.lower().endswith(".csv"):
-            active_csv, status_msg = parse_csv_path(f_path)
+            try:
+                with open(f_path, "r", encoding="utf-8", errors="replace") as f:
+                    active_csv, status_msg = parse_csv_content(f.read(), file_name=os.path.basename(f_path))
+            except Exception as e:
+                status_msg = f"Could not read CSV ({e})."
         else:
             image_paths.append(f_path)
 
@@ -567,6 +602,12 @@ with gr.Blocks() as demo:
         ],
     )
 
+    csv_payload_box = gr.Textbox(
+        elem_id="csv_payload_box",
+        value="",
+        visible=False,
+    )
+
     image_picker = gr.Image(
         label="Upload Photo",
         elem_id="gradio_image_picker",
@@ -582,14 +623,6 @@ with gr.Blocks() as demo:
     )
 
     btn_send_photo = gr.Button("Send photo", variant="primary", visible=False)
-
-    csv_picker = gr.File(
-        label="Upload CSV",
-        elem_id="gradio_csv_picker",
-        file_types=[".csv"],
-        type="filepath",
-        visible=False,
-    )
 
     with gr.Group(elem_id="composer_wrapper"):
         msg_box = gr.MultimodalTextbox(
@@ -617,10 +650,10 @@ with gr.Blocks() as demo:
         outputs=[image_picker, photo_prompt_box, image_picker, photo_prompt_box, btn_send_photo, chatbot, status_box],
     )
 
-    csv_picker.change(
-        fn=handle_csv_selected,
-        inputs=[csv_picker, chatbot, catalog_state, status_box],
-        outputs=[csv_picker, catalog_state, status_box, chatbot],
+    csv_payload_box.change(
+        fn=handle_csv_payload,
+        inputs=[csv_payload_box, chatbot, catalog_state, status_box],
+        outputs=[csv_payload_box, catalog_state, status_box, chatbot],
     )
 
     msg_box.submit(
