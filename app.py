@@ -202,17 +202,66 @@ custom_css = """
     flex: 0 0 16px !important;
     stroke: #c4c7c5 !important;
 }
-
-#bridge_open_image,
-#bridge_open_csv {
-    display: none !important;
-}
 """
 
-# JS to place '+' inside #chat_input, overlay #plus_menu without shifting layout, and render SVG logos
+# JS to place '+' inside #chat_input, overlay #plus_menu without shifting layout, and open PNG/image & CSV pickers reliably
 setup_js = """
 () => {
+    const pushFileToGradioInput = (selector, file) => {
+        const grInput = document.querySelector(selector);
+        if (!grInput) return false;
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        grInput.files = dt.files;
+        grInput.dispatchEvent(new Event("change", { bubbles: true }));
+        grInput.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+    };
+
+    const ensureNativePhotoInput = () => {
+        let input = document.getElementById("native_photo_file_input");
+        if (!input) {
+            input = document.createElement("input");
+            input.id = "native_photo_file_input";
+            input.type = "file";
+            input.accept = ".png,.jpg,.jpeg,.webp,.gif,image/png,image/jpeg,image/webp,image/gif";
+            input.style.display = "none";
+            document.body.appendChild(input);
+
+            input.addEventListener("change", () => {
+                const file = input.files && input.files[0];
+                if (!file) return;
+                pushFileToGradioInput("#gradio_image_picker input[type='file']", file);
+                input.value = "";
+            });
+        }
+        return input;
+    };
+
+    const ensureNativeCsvInput = () => {
+        let input = document.getElementById("native_csv_file_input");
+        if (!input) {
+            input = document.createElement("input");
+            input.id = "native_csv_file_input";
+            input.type = "file";
+            input.accept = ".csv,text/csv";
+            input.style.display = "none";
+            document.body.appendChild(input);
+
+            input.addEventListener("change", () => {
+                const file = input.files && input.files[0];
+                if (!file) return;
+                pushFileToGradioInput("#gradio_csv_picker input[type='file']", file);
+                input.value = "";
+            });
+        }
+        return input;
+    };
+
     const ensureUI = () => {
+        ensureNativePhotoInput();
+        ensureNativeCsvInput();
+
         const container = document.getElementById("chat_input");
         const wrapper = document.getElementById("composer_wrapper");
         if (!container || !wrapper) return;
@@ -239,7 +288,6 @@ setup_js = """
                     plusBtn.classList.toggle("is-open", willOpen);
                 }, true);
 
-                // Place inside the same flex row as the textarea so '+' sits inside the input box
                 const inputRow = field.parentElement;
                 if (inputRow) {
                     inputRow.style.display = "flex";
@@ -280,16 +328,14 @@ setup_js = """
                 e.preventDefault();
                 e.stopPropagation();
                 closeMenu();
-                const bridge = document.querySelector("#bridge_open_image button");
-                if (bridge) bridge.click();
+                ensureNativePhotoInput().click();
             });
 
             document.getElementById("menu_upload_csv").addEventListener("click", (e) => {
                 e.preventDefault();
                 e.stopPropagation();
                 closeMenu();
-                const bridge = document.querySelector("#bridge_open_csv button");
-                if (bridge) bridge.click();
+                ensureNativeCsvInput().click();
             });
 
             document.addEventListener("click", (e) => {
@@ -351,7 +397,7 @@ def _build_image_part(image_path: str) -> types.Part | None:
         return None
     mime_type, _ = mimetypes.guess_type(image_path)
     if not mime_type or not mime_type.startswith("image/"):
-        mime_type = "image/jpeg"
+        mime_type = "image/png" if image_path.lower().endswith(".png") else "image/jpeg"
     with open(image_path, "rb") as f:
         data = f.read()
     return types.Part.from_bytes(data=data, mime_type=mime_type)
@@ -392,21 +438,17 @@ def respond_to_customer(message, history, current_catalog_csv, image_paths=None)
     return response.text
 
 
-def open_image_picker():
-    return (
-        gr.update(visible=True),
-        gr.update(visible=True),
-        gr.update(visible=True),
-        gr.update(visible=False),
-    )
-
-
-def open_csv_picker():
+def on_image_uploaded(img_path):
+    if img_path:
+        return (
+            gr.update(visible=True),
+            gr.update(visible=True),
+            gr.update(visible=True),
+        )
     return (
         gr.update(visible=False),
         gr.update(visible=False),
         gr.update(visible=False),
-        gr.update(visible=True),
     )
 
 
@@ -417,9 +459,9 @@ def send_photo_with_prompt(img_path, photo_prompt, history, current_catalog_csv,
         return (
             None,
             "",
-            gr.update(visible=True),
-            gr.update(visible=True),
-            gr.update(visible=True),
+            gr.update(visible=False),
+            gr.update(visible=False),
+            gr.update(visible=False),
             history,
             current_status,
         )
@@ -446,7 +488,7 @@ def send_photo_with_prompt(img_path, photo_prompt, history, current_catalog_csv,
 def handle_csv_selected(csv_path, history, current_catalog_csv, current_status):
     history = list(history or [])
     if not csv_path:
-        return None, gr.update(visible=False), current_catalog_csv, current_status, history
+        return None, current_catalog_csv, current_status, history
 
     active_csv, status_msg = parse_csv_path(csv_path)
     reply = respond_to_customer(
@@ -456,7 +498,7 @@ def handle_csv_selected(csv_path, history, current_catalog_csv, current_status):
     )
     history.append({"role": "user", "content": f"Uploaded catalog: {os.path.basename(csv_path)}"})
     history.append({"role": "assistant", "content": reply})
-    return None, gr.update(visible=False), active_csv, status_msg, history
+    return None, active_csv, status_msg, history
 
 
 def chat_step(submission, history, current_catalog_csv, current_status):
@@ -525,12 +567,12 @@ with gr.Blocks(css=custom_css, js=setup_js) as demo:
         ],
     )
 
-    bridge_open_image = gr.Button("Open Photo", elem_id="bridge_open_image")
-    bridge_open_csv = gr.Button("Open CSV", elem_id="bridge_open_csv")
-
     image_picker = gr.Image(
         label="Upload Photo",
+        elem_id="gradio_image_picker",
         type="filepath",
+        sources=["upload"],
+        file_types=[".png", ".jpg", ".jpeg", ".webp", ".gif"],
         visible=False,
     )
 
@@ -544,6 +586,7 @@ with gr.Blocks(css=custom_css, js=setup_js) as demo:
 
     csv_picker = gr.File(
         label="Upload CSV",
+        elem_id="gradio_csv_picker",
         file_types=[".csv"],
         type="filepath",
         visible=False,
@@ -563,16 +606,10 @@ with gr.Blocks(css=custom_css, js=setup_js) as demo:
         ex2 = gr.Button("How much is the 5090?", size="sm")
         ex3 = gr.Button("Is the Ryzen 5 5600 available?", size="sm")
 
-    bridge_open_image.click(
-        fn=open_image_picker,
-        inputs=[],
-        outputs=[image_picker, photo_prompt_box, btn_send_photo, csv_picker],
-    )
-
-    bridge_open_csv.click(
-        fn=open_csv_picker,
-        inputs=[],
-        outputs=[image_picker, photo_prompt_box, btn_send_photo, csv_picker],
+    image_picker.change(
+        fn=on_image_uploaded,
+        inputs=[image_picker],
+        outputs=[image_picker, photo_prompt_box, btn_send_photo],
     )
 
     btn_send_photo.click(
@@ -584,7 +621,7 @@ with gr.Blocks(css=custom_css, js=setup_js) as demo:
     csv_picker.change(
         fn=handle_csv_selected,
         inputs=[csv_picker, chatbot, catalog_state, status_box],
-        outputs=[csv_picker, csv_picker, catalog_state, status_box, chatbot],
+        outputs=[csv_picker, catalog_state, status_box, chatbot],
     )
 
     msg_box.submit(
