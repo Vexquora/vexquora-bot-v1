@@ -82,8 +82,49 @@ default_catalog_csv = df.to_csv(index=False)
 # 2. Initialize Gemini client using server environment variable
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-# Minimalist dark CSS inspired by modern chat floating menus
+# Minimalist dark CSS: '+' inside #chat_input + overlay floating menu that never pushes layout
 custom_css = """
+#composer_wrapper {
+    position: relative !important;
+    overflow: visible !important;
+}
+
+/* Circular '+' trigger button inside #chat_input */
+#inline_plus_btn {
+    border-radius: 50% !important;
+    width: 34px !important;
+    height: 34px !important;
+    min-width: 34px !important;
+    max-width: 34px !important;
+    min-height: 34px !important;
+    max-height: 34px !important;
+    padding: 0 !important;
+    margin: 0 8px 0 4px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    background-color: #282a2c !important;
+    border: 1px solid #3c4043 !important;
+    color: #e3e3e3 !important;
+    font-size: 20px !important;
+    font-weight: 400 !important;
+    line-height: 1 !important;
+    cursor: pointer !important;
+    flex: 0 0 34px !important;
+    align-self: center !important;
+    transition: transform 0.16s ease, background-color 0.16s ease !important;
+}
+
+#inline_plus_btn:hover {
+    background-color: #333537 !important;
+}
+
+#inline_plus_btn.is-open {
+    transform: rotate(45deg) !important;
+    background-color: #333537 !important;
+}
+
+/* Circular send button inside #chat_input */
 #chat_input button {
     border-radius: 50% !important;
     width: 36px !important;
@@ -94,11 +135,6 @@ custom_css = """
     align-items: center !important;
     justify-content: center !important;
     transition: background-color 0.15s ease, color 0.15s ease !important;
-}
-
-/* Hide native upload button inside #chat_input since we use the '+' menu */
-#chat_input button:not(:last-of-type) {
-    display: none !important;
 }
 
 /* Default / empty state: grey send button */
@@ -115,128 +151,160 @@ custom_css = """
     color: #ffffff !important;
 }
 
-/* Exact circular '+' button without stretching */
-#plus_btn {
-    width: 38px !important;
-    min-width: 38px !important;
-    max-width: 38px !important;
-    flex: 0 0 38px !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    align-self: center !important;
-}
-
-#plus_btn button {
-    border-radius: 50% !important;
-    width: 38px !important;
-    height: 38px !important;
-    min-width: 38px !important;
-    max-width: 38px !important;
-    min-height: 38px !important;
-    max-height: 38px !important;
-    font-size: 20px !important;
-    font-weight: 400 !important;
-    line-height: 1 !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    background-color: #282a2c !important;
-    border: 1px solid #3c4043 !important;
-    color: #e3e3e3 !important;
-    transition: transform 0.16s ease, background-color 0.16s ease !important;
-}
-
-#plus_btn button:hover {
-    background-color: #333537 !important;
-}
-
-#plus_btn.is-open button {
-    transform: rotate(45deg) !important;
-    background-color: #333537 !important;
-}
-
-/* Floating dark minimalist popover menu */
+/* Floating dark minimalist overlay menu (positioned above input, zero layout shift) */
 #plus_menu {
-    width: fit-content !important;
-    min-width: 210px !important;
+    position: absolute !important;
+    bottom: calc(100% + 8px) !important;
+    left: 6px !important;
+    z-index: 9999 !important;
+    width: 215px !important;
+    min-width: 215px !important;
     background-color: #1e1f22 !important;
     border: 1px solid #333538 !important;
     border-radius: 16px !important;
     padding: 6px !important;
-    margin-bottom: 6px !important;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+    display: none;
+    flex-direction: column !important;
     gap: 2px !important;
 }
 
-#plus_menu button {
+#plus_menu.open {
+    display: flex !important;
+}
+
+.plus-menu-item {
     display: flex !important;
     align-items: center !important;
-    justify-content: flex-start !important;
+    gap: 10px !important;
     width: 100% !important;
     height: 38px !important;
-    min-height: 38px !important;
     background: transparent !important;
-    background-color: transparent !important;
     border: none !important;
     border-radius: 10px !important;
     color: #e3e3e3 !important;
     font-size: 14px !important;
     font-weight: 400 !important;
-    padding: 0 12px 0 38px !important;
-    margin: 0 !important;
-    box-shadow: none !important;
-    position: relative !important;
+    padding: 0 12px !important;
+    cursor: pointer !important;
     text-align: left !important;
 }
 
-#plus_menu button:hover {
+.plus-menu-item:hover {
     background-color: #2c2e32 !important;
     color: #ffffff !important;
 }
 
-/* Photo frame SVG icon (first button) */
-#plus_menu button:first-child::before {
-    content: "";
-    position: absolute;
-    left: 12px;
-    width: 16px;
-    height: 16px;
-    background-color: #c4c7c5;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2.5'/%3E%3Ccircle cx='8.5' cy='9.5' r='1.5'/%3E%3Cpath d='M21 16l-5-5-6 6-2-2-5 5'/%3E%3C/svg%3E") no-repeat center / contain;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2.5'/%3E%3Ccircle cx='8.5' cy='9.5' r='1.5'/%3E%3Cpath d='M21 16l-5-5-6 6-2-2-5 5'/%3E%3C/svg%3E") no-repeat center / contain;
+.plus-menu-item svg {
+    width: 16px !important;
+    height: 16px !important;
+    min-width: 16px !important;
+    flex: 0 0 16px !important;
+    stroke: #c4c7c5 !important;
 }
 
-/* Paperclip / file SVG icon (second button) */
-#plus_menu button:last-child::before {
-    content: "";
-    position: absolute;
-    left: 12px;
-    width: 16px;
-    height: 16px;
-    background-color: #c4c7c5;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48'/%3E%3C/svg%3E") no-repeat center / contain;
-    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48'/%3E%3C/svg%3E") no-repeat center / contain;
+#bridge_open_image,
+#bridge_open_csv {
+    display: none !important;
 }
 """
 
-# JS to toggle "has-text" based on trimmed input value
-toggle_js = """
+# JS to place '+' inside #chat_input, overlay #plus_menu without shifting layout, and render SVG logos
+setup_js = """
 () => {
-    const syncState = () => {
+    const ensureUI = () => {
         const container = document.getElementById("chat_input");
-        if (!container) return;
+        const wrapper = document.getElementById("composer_wrapper");
+        if (!container || !wrapper) return;
+
         const field = container.querySelector("textarea, input[type='text']");
-        if (!field) return;
-        const hasRealText = field.value.trim().length > 0;
-        container.classList.toggle("has-text", hasRealText);
+        if (field) {
+            const hasRealText = field.value.trim().length > 0;
+            container.classList.toggle("has-text", hasRealText);
+
+            if (!document.getElementById("inline_plus_btn")) {
+                const plusBtn = document.createElement("button");
+                plusBtn.id = "inline_plus_btn";
+                plusBtn.type = "button";
+                plusBtn.setAttribute("aria-label", "More options");
+                plusBtn.textContent = "+";
+
+                plusBtn.addEventListener("click", (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const menu = document.getElementById("plus_menu");
+                    if (!menu) return;
+                    const willOpen = !menu.classList.contains("open");
+                    menu.classList.toggle("open", willOpen);
+                    plusBtn.classList.toggle("is-open", willOpen);
+                }, true);
+
+                // Place inside the same flex row as the textarea so '+' sits inside the input box
+                const inputRow = field.parentElement;
+                if (inputRow) {
+                    inputRow.style.display = "flex";
+                    inputRow.style.alignItems = "center";
+                    inputRow.insertBefore(plusBtn, field);
+                }
+            }
+        }
+
+        if (!document.getElementById("plus_menu")) {
+            const menu = document.createElement("div");
+            menu.id = "plus_menu";
+            menu.innerHTML = `
+                <button type="button" id="menu_upload_photo" class="plus-menu-item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="16" rx="2.5"></rect>
+                        <circle cx="8.5" cy="9.5" r="1.5"></circle>
+                        <path d="M21 16l-5-5-6 6-2-2-5 5"></path>
+                    </svg>
+                    <span>Upload Photo</span>
+                </button>
+                <button type="button" id="menu_upload_csv" class="plus-menu-item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+                    </svg>
+                    <span>Upload CSV</span>
+                </button>
+            `;
+            wrapper.appendChild(menu);
+
+            const closeMenu = () => {
+                menu.classList.remove("open");
+                const plusBtn = document.getElementById("inline_plus_btn");
+                if (plusBtn) plusBtn.classList.remove("is-open");
+            };
+
+            document.getElementById("menu_upload_photo").addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                closeMenu();
+                const bridge = document.querySelector("#bridge_open_image button");
+                if (bridge) bridge.click();
+            });
+
+            document.getElementById("menu_upload_csv").addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                closeMenu();
+                const bridge = document.querySelector("#bridge_open_csv button");
+                if (bridge) bridge.click();
+            });
+
+            document.addEventListener("click", (e) => {
+                if (!menu.contains(e.target) && e.target.id !== "inline_plus_btn") {
+                    closeMenu();
+                }
+            });
+        }
     };
 
-    document.addEventListener("input", syncState, true);
-    document.addEventListener("click", () => setTimeout(syncState, 50), true);
-    document.addEventListener("keyup", () => setTimeout(syncState, 20), true);
-    setTimeout(syncState, 200);
+    document.addEventListener("input", ensureUI, true);
+    document.addEventListener("click", () => setTimeout(ensureUI, 50), true);
+    document.addEventListener("keyup", () => setTimeout(ensureUI, 20), true);
+    setTimeout(ensureUI, 150);
+    setTimeout(ensureUI, 500);
 }
 """
 
@@ -324,20 +392,8 @@ def respond_to_customer(message, history, current_catalog_csv, image_paths=None)
     return response.text
 
 
-def toggle_plus_menu(is_open: bool):
-    new_state = not bool(is_open)
-    return (
-        new_state,
-        gr.update(visible=new_state),
-        gr.update(elem_classes=["is-open"] if new_state else []),
-    )
-
-
 def open_image_picker():
     return (
-        False,
-        gr.update(visible=False),
-        gr.update(elem_classes=[]),
         gr.update(visible=True),
         gr.update(visible=True),
         gr.update(visible=True),
@@ -347,9 +403,6 @@ def open_image_picker():
 
 def open_csv_picker():
     return (
-        False,
-        gr.update(visible=False),
-        gr.update(elem_classes=[]),
         gr.update(visible=False),
         gr.update(visible=False),
         gr.update(visible=False),
@@ -451,9 +504,8 @@ def example_step(example_text, history, current_catalog_csv, current_status):
     return chat_step({"text": example_text, "files": []}, history, current_catalog_csv, current_status)
 
 
-with gr.Blocks(css=custom_css, js=toggle_js) as demo:
+with gr.Blocks(css=custom_css, js=setup_js) as demo:
     catalog_state = gr.State(default_catalog_csv)
-    plus_menu_open = gr.State(False)
 
     gr.Markdown("# Vexquora AI — PC Hardware Specialist (v1.2)")
     status_box = gr.Textbox(
@@ -473,9 +525,8 @@ with gr.Blocks(css=custom_css, js=toggle_js) as demo:
         ],
     )
 
-    with gr.Column(visible=False, elem_id="plus_menu") as plus_menu:
-        btn_upload_image = gr.Button("Upload Photo", size="sm")
-        btn_upload_csv = gr.Button("Upload CSV", size="sm")
+    bridge_open_image = gr.Button("Open Photo", elem_id="bridge_open_image")
+    bridge_open_csv = gr.Button("Open CSV", elem_id="bridge_open_csv")
 
     image_picker = gr.Image(
         label="Upload Photo",
@@ -498,39 +549,30 @@ with gr.Blocks(css=custom_css, js=toggle_js) as demo:
         visible=False,
     )
 
-    with gr.Row(equal_height=False):
-        with gr.Column(scale=0, min_width=38, elem_id="plus_btn"):
-            plus_btn = gr.Button("+")
-        with gr.Column(scale=12):
-            msg_box = gr.MultimodalTextbox(
-                elem_id="chat_input",
-                placeholder="Ask about our CPUs, GPUs, cases, prices, or live stock...",
-                show_label=False,
-                sources=[],
-                file_count="single",
-            )
+    with gr.Group(elem_id="composer_wrapper"):
+        msg_box = gr.MultimodalTextbox(
+            elem_id="chat_input",
+            placeholder="Ask about our CPUs, GPUs, cases, prices, or live stock...",
+            show_label=False,
+            sources=[],
+            file_count="single",
+        )
 
     with gr.Row():
         ex1 = gr.Button("Do you have the 9800x3d in stock?", size="sm")
         ex2 = gr.Button("How much is the 5090?", size="sm")
         ex3 = gr.Button("Is the Ryzen 5 5600 available?", size="sm")
 
-    plus_btn.click(
-        fn=toggle_plus_menu,
-        inputs=[plus_menu_open],
-        outputs=[plus_menu_open, plus_menu, plus_btn],
-    )
-
-    btn_upload_image.click(
+    bridge_open_image.click(
         fn=open_image_picker,
         inputs=[],
-        outputs=[plus_menu_open, plus_menu, plus_btn, image_picker, photo_prompt_box, btn_send_photo, csv_picker],
+        outputs=[image_picker, photo_prompt_box, btn_send_photo, csv_picker],
     )
 
-    btn_upload_csv.click(
+    bridge_open_csv.click(
         fn=open_csv_picker,
         inputs=[],
-        outputs=[plus_menu_open, plus_menu, plus_btn, image_picker, photo_prompt_box, btn_send_photo, csv_picker],
+        outputs=[image_picker, photo_prompt_box, btn_send_photo, csv_picker],
     )
 
     btn_send_photo.click(
