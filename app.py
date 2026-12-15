@@ -115,16 +115,33 @@ custom_css = """
     color: #ffffff !important;
 }
 
-/* Minimalist circular '+' button */
+/* Exact circular '+' button without stretching */
+#plus_btn {
+    width: 38px !important;
+    min-width: 38px !important;
+    max-width: 38px !important;
+    flex: 0 0 38px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    align-self: center !important;
+}
+
 #plus_btn button {
     border-radius: 50% !important;
     width: 38px !important;
     height: 38px !important;
     min-width: 38px !important;
-    font-size: 21px !important;
+    max-width: 38px !important;
+    min-height: 38px !important;
+    max-height: 38px !important;
+    font-size: 20px !important;
     font-weight: 400 !important;
     line-height: 1 !important;
     padding: 0 !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
     background-color: #282a2c !important;
     border: 1px solid #3c4043 !important;
     color: #e3e3e3 !important;
@@ -481,8 +498,8 @@ with gr.Blocks(css=custom_css, js=toggle_js) as demo:
         visible=False,
     )
 
-    with gr.Row(equal_height=True):
-        with gr.Column(scale=0, min_width=44, elem_id="plus_btn"):
+    with gr.Row(equal_height=False):
+        with gr.Column(scale=0, min_width=38, elem_id="plus_btn"):
             plus_btn = gr.Button("+")
         with gr.Column(scale=12):
             msg_box = gr.MultimodalTextbox(
