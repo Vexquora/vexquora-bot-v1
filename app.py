@@ -86,31 +86,20 @@ default_catalog_csv = df.to_csv(index=False)
 # 2. Initialize Gemini client using server environment variable
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-# Minimalist dark CSS: '+' & send inside #chat_input + overlay floating menu + top-left image preview inside composer
+# Minimalist dark CSS: '+' & send inside #chat_input + overlay floating menu + top-left image preview above input
 custom_css = """
 #composer_wrapper {
     position: relative !important;
     overflow: visible !important;
 }
 
-#chat_input {
-    border-radius: 24px !important;
-    padding: 12px 14px 10px 14px !important;
-}
-
-#composer_stack {
-    display: flex !important;
-    flex-direction: column !important;
-    width: 100% !important;
-    gap: 8px !important;
-}
-
-/* Top-left thumbnail preview inside the composer box before sending */
+/* Top-left thumbnail preview above #chat_input before sending */
 #attached_photo_preview {
     display: none;
     position: relative;
     width: 92px;
     height: 92px;
+    margin: 0 0 8px 4px;
     border-radius: 16px;
     overflow: hidden;
     background-color: #f3f4f6;
@@ -157,25 +146,7 @@ custom_css = """
     background: rgba(15, 16, 18, 0.95);
 }
 
-#composer_stack textarea {
-    width: 100% !important;
-    min-height: 36px !important;
-    background: transparent !important;
-    border: none !important;
-    outline: none !important;
-    resize: none !important;
-    padding: 2px 4px !important;
-}
-
-#composer_bottom_row {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: space-between !important;
-    width: 100% !important;
-    padding-top: 2px !important;
-}
-
-/* Circular '+' trigger button */
+/* Circular '+' trigger button inside #chat_input */
 #inline_plus_btn {
     border-radius: 50% !important;
     width: 34px !important;
@@ -185,7 +156,7 @@ custom_css = """
     min-height: 34px !important;
     max-height: 34px !important;
     padding: 0 !important;
-    margin: 0 !important;
+    margin: 0 8px 0 4px !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -197,6 +168,7 @@ custom_css = """
     line-height: 1 !important;
     cursor: pointer !important;
     flex: 0 0 34px !important;
+    align-self: center !important;
     transition: transform 0.16s ease, background-color 0.16s ease !important;
 }
 
@@ -216,7 +188,6 @@ custom_css = """
     height: 36px !important;
     min-width: 36px !important;
     padding: 0 !important;
-    margin: 0 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -303,7 +274,7 @@ custom_css = """
 }
 """
 
-# JS to structure composer cleanly: preview top-left, textarea middle, '+' and send button bottom row
+# JS to place '+' inside #chat_input without moving Gradio's native inputs/buttons, and show top-left preview
 setup_js = """
 () => {
     const setFieldValue = (el, val) => {
@@ -335,8 +306,16 @@ setup_js = """
 
     const renderPhotoPreview = (fileName, dataUrl) => {
         const wrapper = document.getElementById("composer_wrapper");
-        const preview = document.getElementById("attached_photo_preview");
-        if (!wrapper || !preview) return;
+        const container = document.getElementById("chat_input");
+        if (!wrapper || !container) return;
+
+        let preview = document.getElementById("attached_photo_preview");
+        if (!preview) {
+            preview = document.createElement("div");
+            preview.id = "attached_photo_preview";
+            wrapper.insertBefore(preview, container);
+        }
+
         wrapper.classList.add("has-attached-photo");
         preview.innerHTML = `
             <img src="${dataUrl}" alt="${fileName}" />
@@ -428,40 +407,19 @@ setup_js = """
         const wrapper = document.getElementById("composer_wrapper");
         if (!container || !wrapper) return;
 
-        // Remove any duplicate inline plus buttons outside #composer_bottom_row
-        document.querySelectorAll("#inline_plus_btn").forEach((btn, idx) => {
-            if (idx > 0 || !btn.closest("#composer_bottom_row")) {
-                btn.remove();
-            }
-        });
+        if (!document.getElementById("attached_photo_preview")) {
+            const preview = document.createElement("div");
+            preview.id = "attached_photo_preview";
+            wrapper.insertBefore(preview, container);
+        }
 
         const field = container.querySelector("textarea, input[type='text']");
-        const sendBtn = container.querySelector("button:last-of-type");
-        if (field && sendBtn) {
+        if (field) {
             const hasRealText = field.value.trim().length > 0;
             container.classList.toggle("has-text", hasRealText);
 
-            let stack = document.getElementById("composer_stack");
-            if (!stack) {
-                stack = document.createElement("div");
-                stack.id = "composer_stack";
-            }
-
-            let preview = document.getElementById("attached_photo_preview");
-            if (!preview) {
-                preview = document.createElement("div");
-                preview.id = "attached_photo_preview";
-            }
-
-            let bottomRow = document.getElementById("composer_bottom_row");
-            if (!bottomRow) {
-                bottomRow = document.createElement("div");
-                bottomRow.id = "composer_bottom_row";
-            }
-
-            let plusBtn = document.getElementById("inline_plus_btn");
-            if (!plusBtn) {
-                plusBtn = document.createElement("button");
+            if (!document.getElementById("inline_plus_btn")) {
+                const plusBtn = document.createElement("button");
                 plusBtn.id = "inline_plus_btn";
                 plusBtn.type = "button";
                 plusBtn.setAttribute("aria-label", "More options");
@@ -476,17 +434,13 @@ setup_js = """
                     menu.classList.toggle("open", willOpen);
                     plusBtn.classList.toggle("is-open", willOpen);
                 }, true);
-            }
 
-            if (preview.parentElement !== stack) stack.appendChild(preview);
-            if (field.parentElement !== stack) stack.appendChild(field);
-            if (plusBtn.parentElement !== bottomRow) bottomRow.appendChild(plusBtn);
-            if (sendBtn.parentElement !== bottomRow) bottomRow.appendChild(sendBtn);
-            if (bottomRow.parentElement !== stack) stack.appendChild(bottomRow);
-
-            const host = field.parentElement === stack ? stack.parentElement : container;
-            if (host && stack.parentElement !== host) {
-                host.appendChild(stack);
+                const inputRow = field.parentElement;
+                if (inputRow) {
+                    inputRow.style.display = "flex";
+                    inputRow.style.alignItems = "center";
+                    inputRow.insertBefore(plusBtn, field);
+                }
             }
         }
 
