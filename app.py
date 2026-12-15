@@ -18,6 +18,20 @@ default_catalog_csv = df.to_csv(index=False)
 # 2. Initialize Gemini client using server environment variable
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
+# Custom CSS to make the upload and send buttons circular inside the input box
+custom_css = """
+#chat_input button {
+    border-radius: 50% !important;
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}
+"""
+
 
 def build_system_rules(catalog_csv: str) -> str:
     return f"""
@@ -29,7 +43,7 @@ STRICT RULES:
 3. If Stock is 0, say it is out of stock and recommend another product from the list.
 4. Always reply in the exact same language the user used in their latest message (for example, Spanish if the user writes in Spanish, English if the user writes in English).
 5. Translate any fallback or handoff message into that same language instead of using a fixed English phrase.
-6. Answer simple everyday questions normally. If the user asks for real-time info you do not have (like the current time or weather), politely explain that you do not have access to real-time data in the user's language, and DO NOT offer to connect them with a human specialist. Only connect the user with a human specialist (in the user's language) when they ask for a product not in the catalog or need store assistance. 
+6. Answer simple everyday questions normally. If the user asks for real-time info you do not have (like the current time or weather), politely explain that you do not have access to real-time data in the user's language, and DO NOT offer to connect them with a human specialist. Only connect the user with a human specialist (in the user's language) when they ask for a product not in the catalog or need store assistance.
 
 
 CATALOG:
@@ -37,12 +51,9 @@ CATALOG:
 """
 
 
-def parse_csv_file(csv_file) -> tuple[str, str]:
-    if not csv_file:
-        return default_catalog_csv, "Using default catalog (Vexquora Hardware Store)."
+def parse_csv_path(csv_path: str) -> tuple[str, str]:
     try:
-        path = csv_file if isinstance(csv_file, str) else csv_file.name
-        df_uploaded = pd.read_csv(path)
+        df_uploaded = pd.read_csv(csv_path)
         csv_text = df_uploaded.to_csv(index=False)
         return csv_text, f"Loaded custom catalog ({len(df_uploaded)} products)."
     except Exception as e:
@@ -63,7 +74,7 @@ def respond_to_customer(message, history, current_catalog_csv):
             text_val = str(content)
         api_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=text_val)]))
 
-    api_messages.append(types.Content(role="user", parts=[types.Part.from_text(text=message)]))
+    api_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=message)]))
 
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
@@ -76,17 +87,40 @@ def respond_to_customer(message, history, current_catalog_csv):
     return response.text
 
 
-def chat_step(message, history, current_catalog_csv):
-    if not message or not message.strip():
-        return "", history
+def chat_step(submission, history, current_catalog_csv, current_status):
     history = list(history or [])
-    reply = respond_to_customer(message, history, current_catalog_csv)
-    history.append({"role": "user", "content": message})
+    active_csv = current_catalog_csv if current_catalog_csv else default_catalog_csv
+    status_msg = current_status
+
+    if isinstance(submission, dict):
+        text = (submission.get("text") or "").strip()
+        files = submission.get("files") or []
+    else:
+        text = (str(submission) if submission else "").strip()
+        files = []
+
+    if files:
+        first_file = files[0]
+        csv_path = first_file.get("path") if isinstance(first_file, dict) else str(first_file)
+        active_csv, status_msg = parse_csv_path(csv_path)
+
+    if not text and files:
+        text = "I just uploaded a new CSV catalog. Please confirm it is ready."
+
+    if not text:
+        return {"text": "", "files": []}, history, active_csv, status_msg
+
+    reply = respond_to_customer(text, history, active_csv)
+    history.append({"role": "user", "content": text})
     history.append({"role": "assistant", "content": reply})
-    return "", history
+    return {"text": "", "files": []}, history, active_csv, status_msg
 
 
-with gr.Blocks() as demo:
+def example_step(example_text, history, current_catalog_csv, current_status):
+    return chat_step({"text": example_text, "files": []}, history, current_catalog_csv, current_status)
+
+
+with gr.Blocks(css=custom_css) as demo:
     catalog_state = gr.State(default_catalog_csv)
 
     gr.Markdown("# Vexquora AI — PC Hardware Specialist (v1.1)")
@@ -107,55 +141,31 @@ with gr.Blocks() as demo:
         ],
     )
 
-    with gr.Row():
-        upload_btn = gr.UploadButton(
-            "📎",
-            file_types=[".csv"],
-            scale=0,
-            min_width=44,
-        )
-        msg_box = gr.Textbox(
-            placeholder="Ask about our CPUs, GPUs, cases, prices, or live stock...",
-            show_label=False,
-            scale=10,
-        )
-        send_btn = gr.Button(
-            "➤",
-            variant="primary",
-            scale=0,
-            min_width=44,
-        )
+    msg_box = gr.MultimodalTextbox(
+        elem_id="chat_input",
+        placeholder="Ask about our CPUs, GPUs, cases, prices, or live stock...",
+        show_label=False,
+        sources=["upload"],
+        file_types=[".csv"],
+        file_count="single",
+    )
 
     with gr.Row():
         ex1 = gr.Button("Do you have the 9800x3d in stock?", size="sm")
         ex2 = gr.Button("How much is the 5090?", size="sm")
         ex3 = gr.Button("Is the Ryzen 5 5600 available?", size="sm")
 
-    upload_btn.upload(
-        fn=parse_csv_file,
-        inputs=upload_btn,
-        outputs=[catalog_state, status_box],
-    )
-
     msg_box.submit(
         fn=chat_step,
-        inputs=[msg_box, chatbot, catalog_state],
-        outputs=[msg_box, chatbot],
-    )
-    send_btn.click(
-        fn=chat_step,
-        inputs=[msg_box, chatbot, catalog_state],
-        outputs=[msg_box, chatbot],
+        inputs=[msg_box, chatbot, catalog_state, status_box],
+        outputs=[msg_box, chatbot, catalog_state, status_box],
     )
 
     for btn in (ex1, ex2, ex3):
         btn.click(
-            fn=lambda b=btn: b.value,
-            outputs=msg_box,
-        ).then(
-            fn=chat_step,
-            inputs=[msg_box, chatbot, catalog_state],
-            outputs=[msg_box, chatbot],
+            fn=example_step,
+            inputs=[btn, chatbot, catalog_state, status_box],
+            outputs=[msg_box, chatbot, catalog_state, status_box],
         )
 
 if __name__ == "__main__":
