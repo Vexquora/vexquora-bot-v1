@@ -10,6 +10,27 @@ products = [
     {"Product": "ASUS ROG ASTRAL GeForce RTX 5090 White OC Edition", "Price_USD": 9899, "Stock": 2},
     {"Product": "Ryzen 5 5600", "Price_USD": 99, "Stock": 0},
     {"Product": "Lian Li o11 Vision Compact", "Price_USD": 219, "Stock": 10},
+    {"Product": "Intel Core Ultra 7 265K", "Price_USD": 399, "Stock": 7},
+    {"Product": "GeForce RTX 5070 Ti 16GB", "Price_USD": 749, "Stock": 4},
+    {"Product": "Noctua NH-D15 G2 CPU Cooler", "Price_USD": 149, "Stock": 6},
+    {"Product": "Arctic Liquid Freezer III 360 AIO", "Price_USD": 109, "Stock": 8},
+    {"Product": "Corsair iCUE LINK QX120 RGB 3-Pack Fans", "Price_USD": 129, "Stock": 9},
+    {"Product": "Arctic P12 Max 120mm Fan", "Price_USD": 14, "Stock": 25},
+    {"Product": "Corsair RM850e 850W ATX 3.1 PSU", "Price_USD": 119, "Stock": 11},
+    {"Product": "G.SKILL Trident Z5 Neo 32GB DDR5-6000 CL30", "Price_USD": 115, "Stock": 12},
+    {"Product": "Samsung 990 PRO 2TB NVMe SSD", "Price_USD": 169, "Stock": 14},
+    {"Product": "WD Black SN850X 1TB NVMe SSD", "Price_USD": 89, "Stock": 0},
+    {"Product": "MSI MAG B650 Tomahawk WiFi Motherboard", "Price_USD": 199, "Stock": 5},
+    {"Product": "ASUS TUF Gaming X870-PLUS WiFi Motherboard", "Price_USD": 289, "Stock": 3},
+    {"Product": "NZXT H6 Flow Mid-Tower Case", "Price_USD": 109, "Stock": 6},
+    {"Product": "AMD Ryzen 9 9950X3D", "Price_USD": 699, "Stock": 3},
+    {"Product": "GeForce RTX 5080 16GB", "Price_USD": 999, "Stock": 4},
+    {"Product": "Radeon RX 9070 XT 16GB", "Price_USD": 599, "Stock": 6},
+    {"Product": "Thermalright Phantom Spirit 120 SE CPU Cooler", "Price_USD": 35, "Stock": 18},
+    {"Product": "Lian Li UNI FAN SL-INF 120 RGB 3-Pack", "Price_USD": 89, "Stock": 7},
+    {"Product": "Hyte Y70 Touch Infinite Case", "Price_USD": 379, "Stock": 2},
+    {"Product": "Corsair Vengeance 32GB DDR5-6000 CL30", "Price_USD": 109, "Stock": 15},
+    {"Product": "Seasonic Focus GX-1000 ATX 3.1 1000W PSU", "Price_USD": 179, "Stock": 5},
 ]
 
 df = pd.DataFrame(products)
@@ -201,6 +222,12 @@ with gr.Blocks(css=custom_css, js=toggle_js) as demo:
             inputs=[btn, chatbot, catalog_state, status_box],
             outputs=[msg_box, chatbot, catalog_state, status_box],
         )
+
+    gr.HTML(
+        "<p style='text-align: center; font-size: 12px; color: #6b7280; margin-top: 6px;'>"
+        "Demo environment — sample catalog data and prices may be fictional."
+        "</p>"
+    )
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 7860))
