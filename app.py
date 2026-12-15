@@ -9,28 +9,47 @@ products = [
     {"Product": "Ryzen 7 9800X3D", "Price_USD": 599, "Stock": 5},
     {"Product": "ASUS ROG ASTRAL GeForce RTX 5090 White OC Edition", "Price_USD": 9899, "Stock": 2},
     {"Product": "Ryzen 5 5600", "Price_USD": 99, "Stock": 0},
-    {"Product": "Lian Li o11 Vision Compact", "Price_USD": 219, "Stock": 10}
+    {"Product": "Lian Li o11 Vision Compact", "Price_USD": 219, "Stock": 10},
 ]
 
 df = pd.DataFrame(products)
-catalog_csv = df.to_csv(index=False)
+default_catalog_csv = df.to_csv(index=False)
 
 # 2. Initialize Gemini client using server environment variable
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-system_rules = f"""
-You are the AI hardware specialist for 'Vexquora Hardware Store'. 
+
+def build_system_rules(catalog_csv: str) -> str:
+    return f"""
+You are the AI hardware specialist for 'Vexquora Hardware Store'.
 Your tone is expert, helpful, and concise.
 STRICT RULES:
 1. Only use the CSV catalog data below. Never invent prices or stock.
-2. If Stock is 0, say it is out of stock and recommend another product from the list.
-3. If asked about anything else, say: 'Let me connect you with a human specialist.'
+2. Match abbreviated or partial product names to the closest item in the catalog (for example, "9800x3d" refers to "Ryzen 7 9800X3D", "5090" refers to "ASUS ROG ASTRAL GeForce RTX 5090 White OC Edition").
+3. If Stock is 0, say it is out of stock and recommend another product from the list.
+4. Only if a product is clearly not in the catalog or the user asks about unrelated topics, say: 'Let me connect you with a human specialist.'
 
 CATALOG:
 {catalog_csv}
 """
 
-def respond_to_customer(message, history):
+
+def parse_csv_file(csv_file) -> tuple[str, str]:
+    if not csv_file:
+        return default_catalog_csv, "Using default catalog (Vexquora Hardware Store)."
+    try:
+        path = csv_file if isinstance(csv_file, str) else csv_file.name
+        df_uploaded = pd.read_csv(path)
+        csv_text = df_uploaded.to_csv(index=False)
+        return csv_text, f"Loaded custom catalog ({len(df_uploaded)} products)."
+    except Exception as e:
+        return default_catalog_csv, f"Could not read CSV ({e}). Reverted to default catalog."
+
+
+def respond_to_customer(message, history, current_catalog_csv):
+    active_csv = current_catalog_csv if current_catalog_csv else default_catalog_csv
+    rules = build_system_rules(active_csv)
+
     api_messages = []
     for turn in history:
         role = "user" if turn["role"] == "user" else "model"
@@ -46,21 +65,71 @@ def respond_to_customer(message, history):
         model="gemini-4-hydrogen",
         contents=api_messages,
         config=types.GenerateContentConfig(
-            system_instruction=system_rules,
+            system_instruction=rules,
             temperature=0.1,
-        )
+        ),
     )
     return response.text
 
-demo = gr.ChatInterface(
-    fn=respond_to_customer,
-    title="Vexquora AI — PC Hardware Specialist",
-    description="Ask about our CPUs, GPUs, cases, prices, or live stock!",
-    examples=[
-        "How much stock does the ROG ASTRAL 5090 have?",
-        "Do you have the Ryzen 5 5600 in stock?",
-        "How much would a Ryzen 7 9800X3D and a Lian Li o11 cost together?"
-    ]
-)
 
-demo.launch(server_name="0.0.0.0", server_port=7860, ssr_mode=False)
+def chat_step(message, history, current_catalog_csv):
+    if not message or not message.strip():
+        return "", history
+    history = list(history or [])
+    reply = respond_to_customer(message, history, current_catalog_csv)
+    history.append({"role": "user", "content": message})
+    history.append({"role": "assistant", "content": reply})
+    return "", history
+
+
+with gr.Blocks() as demo:
+    catalog_state = gr.State(default_catalog_csv)
+
+    gr.Markdown("# Vexquora AI — PC Hardware Specialist (v1.1)")
+    status_box = gr.Textbox(
+        label="Catalog Status",
+        value="Using default catalog (Vexquora Hardware Store).",
+        interactive=False,
+    )
+
+    chatbot = gr.Chatbot(label="Store Chat", height=420)
+
+    with gr.Row():
+        upload_btn = gr.UploadButton(
+            "📎",
+            file_types=[".csv"],
+            scale=0,
+            min_width=44,
+        )
+        msg_box = gr.Textbox(
+            placeholder="Ask about our CPUs, GPUs, cases, prices, or live stock...",
+            show_label=False,
+            scale=10,
+        )
+        send_btn = gr.Button(
+            "➤",
+            variant="primary",
+            scale=0,
+            min_width=44,
+        )
+
+    upload_btn.upload(
+        fn=parse_csv_file,
+        inputs=upload_btn,
+        outputs=[catalog_state, status_box],
+    )
+
+    msg_box.submit(
+        fn=chat_step,
+        inputs=[msg_box, chatbot, catalog_state],
+        outputs=[msg_box, chatbot],
+    )
+    send_btn.click(
+        fn=chat_step,
+        inputs=[msg_box, chatbot, catalog_state],
+        outputs=[msg_box, chatbot],
+    )
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 7860))
+    demo.launch(server_name="0.0.0.0", server_port=port, ssr_mode=False)
