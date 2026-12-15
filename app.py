@@ -31,6 +31,10 @@ products = [
     {"Product": "Hyte Y70 Touch Infinite Case", "Price_USD": 379, "Stock": 2},
     {"Product": "Corsair Vengeance 32GB DDR5-6000 CL30", "Price_USD": 109, "Stock": 15},
     {"Product": "Seasonic Focus GX-1000 ATX 3.1 1000W PSU", "Price_USD": 179, "Stock": 5},
+    {"Product": "ASUS ROG Swift PG27AQDM 27\" 240Hz OLED Monitor", "Price_USD": 799, "Stock": 4},
+    {"Product": "LG UltraGear 27GR95QE-B 27\" 240Hz OLED Monitor", "Price_USD": 699, "Stock": 3},
+    {"Product": "Alienware AW3423DWF 34\" 165Hz QD-OLED Monitor", "Price_USD": 749, "Stock": 5},
+    {"Product": "Gigabyte M27Q 27\" 170Hz IPS Gaming Monitor", "Price_USD": 229, "Stock": 9},
 ]
 
 df = pd.DataFrame(products)
@@ -99,6 +103,7 @@ STRICT RULES:
 4. Always reply in the exact same language the user used in their latest message (for example, Spanish if the user writes in Spanish, English if the user writes in English).
 5. Translate any fallback or handoff message into that same language instead of using a fixed English phrase.
 6. Answer simple everyday questions normally. If the user asks for real-time info you do not have (like the current time or weather), politely explain that you do not have access to real-time data in the user's language, and DO NOT offer to connect them with a human specialist. Only connect the user with a human specialist (in the user's language) when they ask for a product not in the catalog or need store assistance.
+7. When a user asks broad or general questions (for example, "what monitors do you have?" or looking for a specific size/resolution/refresh rate or use case like gaming, editing, or office work), list the matching or relevant items strictly from the CSV catalog with their exact price and stock, and give concise buying guidance tailored to their use case. You may explain panel types in general terms (OLED, IPS, AHVA, VA, TN) for gaming, editing, or general use, while never claiming a specific catalog model has a panel type or spec unless clearly supported by its catalog entry or general hardware knowledge without inventing catalog entries.
 
 
 CATALOG:
