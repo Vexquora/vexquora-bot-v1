@@ -34,8 +34,13 @@ def respond_to_customer(message, history):
     api_messages = []
     for turn in history:
         role = "user" if turn["role"] == "user" else "model"
-        api_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=turn["content"])]))
-    api_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=message)]))
+        content = turn["content"]
+        if isinstance(content, list):
+            text_val = " ".join(part.get("text", "") for part in content if isinstance(part, dict))
+        else:
+            text_val = str(content)
+        api_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=text_val)]))
+    api_messages.append(types.Content(role="user", parts=[types.Part.from_text(text=message)]))
 
     response = client.models.generate_content(
         model="gemini-4-hydrogen",
@@ -58,4 +63,4 @@ demo = gr.ChatInterface(
     ]
 )
 
-demo.launch(server_name="0.0.0.0", server_port=7860)
+demo.launch(server_name="0.0.0.0", server_port=7860, ssr_mode=False)
