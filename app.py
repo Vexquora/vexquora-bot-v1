@@ -546,7 +546,7 @@ def example_step(example_text, history, current_catalog_csv, current_status):
     return chat_step({"text": example_text, "files": []}, history, current_catalog_csv, current_status)
 
 
-with gr.Blocks(css=custom_css, js=setup_js) as demo:
+with gr.Blocks() as demo:
     catalog_state = gr.State(default_catalog_csv)
 
     gr.Markdown("# Vexquora AI — PC Hardware Specialist (v1.2)")
@@ -572,7 +572,6 @@ with gr.Blocks(css=custom_css, js=setup_js) as demo:
         elem_id="gradio_image_picker",
         type="filepath",
         sources=["upload"],
-        file_types=[".png", ".jpg", ".jpeg", ".webp", ".gif"],
         visible=False,
     )
 
@@ -645,4 +644,10 @@ with gr.Blocks(css=custom_css, js=setup_js) as demo:
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 7860))
-    demo.launch(server_name="0.0.0.0", server_port=port, ssr_mode=False)
+    demo.launch(
+        server_name="0.0.0.0",
+        server_port=port,
+        ssr_mode=False,
+        css=custom_css,
+        js=setup_js,
+    )
