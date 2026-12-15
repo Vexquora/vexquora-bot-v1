@@ -93,17 +93,16 @@ custom_css = """
     overflow: visible !important;
 }
 
-/* Unified composer card when a photo is attached (image top-left, text middle, controls bottom) */
-#composer_wrapper.has-attached-photo #chat_input {
+#chat_input {
     border-radius: 24px !important;
     padding: 12px 14px 10px 14px !important;
 }
 
-#composer_wrapper.has-attached-photo #chat_input > div,
-#composer_wrapper.has-attached-photo #chat_input .input-row,
-#composer_wrapper.has-attached-photo #chat_input [class*="row"] {
-    flex-wrap: wrap !important;
-    align-items: flex-start !important;
+#composer_stack {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    gap: 8px !important;
 }
 
 /* Top-left thumbnail preview inside the composer box before sending */
@@ -112,8 +111,6 @@ custom_css = """
     position: relative;
     width: 92px;
     height: 92px;
-    flex: 0 0 92px;
-    margin: 0 100% 10px 2px;
     border-radius: 16px;
     overflow: hidden;
     background-color: #f3f4f6;
@@ -160,27 +157,25 @@ custom_css = """
     background: rgba(15, 16, 18, 0.95);
 }
 
-/* Make textarea sit cleanly below the image and above the bottom action row */
-#composer_wrapper.has-attached-photo #chat_input textarea {
-    order: 2;
+#composer_stack textarea {
     width: 100% !important;
-    flex: 1 1 100% !important;
-    min-height: 44px !important;
-    margin-bottom: 8px !important;
+    min-height: 36px !important;
+    background: transparent !important;
+    border: none !important;
+    outline: none !important;
+    resize: none !important;
+    padding: 2px 4px !important;
 }
 
-#composer_wrapper.has-attached-photo #inline_plus_btn {
-    order: 3;
-    margin-top: 2px !important;
+#composer_bottom_row {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    width: 100% !important;
+    padding-top: 2px !important;
 }
 
-#composer_wrapper.has-attached-photo #chat_input button:last-of-type {
-    order: 4;
-    margin-left: auto !important;
-    margin-top: 2px !important;
-}
-
-/* Circular '+' trigger button inside #chat_input */
+/* Circular '+' trigger button */
 #inline_plus_btn {
     border-radius: 50% !important;
     width: 34px !important;
@@ -190,7 +185,7 @@ custom_css = """
     min-height: 34px !important;
     max-height: 34px !important;
     padding: 0 !important;
-    margin: 0 8px 0 4px !important;
+    margin: 0 !important;
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -202,7 +197,6 @@ custom_css = """
     line-height: 1 !important;
     cursor: pointer !important;
     flex: 0 0 34px !important;
-    align-self: center !important;
     transition: transform 0.16s ease, background-color 0.16s ease !important;
 }
 
@@ -222,6 +216,7 @@ custom_css = """
     height: 36px !important;
     min-width: 36px !important;
     padding: 0 !important;
+    margin: 0 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -308,7 +303,7 @@ custom_css = """
 }
 """
 
-# JS to place '+' inside #chat_input, render top-left photo preview inside composer before send, and pass CSV/Photo cleanly
+# JS to structure composer cleanly: preview top-left, textarea middle, '+' and send button bottom row
 setup_js = """
 () => {
     const setFieldValue = (el, val) => {
@@ -339,23 +334,9 @@ setup_js = """
     };
 
     const renderPhotoPreview = (fileName, dataUrl) => {
-        const container = document.getElementById("chat_input");
         const wrapper = document.getElementById("composer_wrapper");
-        if (!container || !wrapper) return;
-
-        const field = container.querySelector("textarea, input[type='text']");
-        const inputRow = field ? field.parentElement : container;
-
-        let preview = document.getElementById("attached_photo_preview");
-        if (!preview) {
-            preview = document.createElement("div");
-            preview.id = "attached_photo_preview";
-            preview.style.order = "1";
-        }
-        if (inputRow && preview.parentElement !== inputRow) {
-            inputRow.insertBefore(preview, field || null);
-        }
-
+        const preview = document.getElementById("attached_photo_preview");
+        if (!wrapper || !preview) return;
         wrapper.classList.add("has-attached-photo");
         preview.innerHTML = `
             <img src="${dataUrl}" alt="${fileName}" />
@@ -447,13 +428,40 @@ setup_js = """
         const wrapper = document.getElementById("composer_wrapper");
         if (!container || !wrapper) return;
 
+        // Remove any duplicate inline plus buttons outside #composer_bottom_row
+        document.querySelectorAll("#inline_plus_btn").forEach((btn, idx) => {
+            if (idx > 0 || !btn.closest("#composer_bottom_row")) {
+                btn.remove();
+            }
+        });
+
         const field = container.querySelector("textarea, input[type='text']");
-        if (field) {
+        const sendBtn = container.querySelector("button:last-of-type");
+        if (field && sendBtn) {
             const hasRealText = field.value.trim().length > 0;
             container.classList.toggle("has-text", hasRealText);
 
-            if (!document.getElementById("inline_plus_btn")) {
-                const plusBtn = document.createElement("button");
+            let stack = document.getElementById("composer_stack");
+            if (!stack) {
+                stack = document.createElement("div");
+                stack.id = "composer_stack";
+            }
+
+            let preview = document.getElementById("attached_photo_preview");
+            if (!preview) {
+                preview = document.createElement("div");
+                preview.id = "attached_photo_preview";
+            }
+
+            let bottomRow = document.getElementById("composer_bottom_row");
+            if (!bottomRow) {
+                bottomRow = document.createElement("div");
+                bottomRow.id = "composer_bottom_row";
+            }
+
+            let plusBtn = document.getElementById("inline_plus_btn");
+            if (!plusBtn) {
+                plusBtn = document.createElement("button");
                 plusBtn.id = "inline_plus_btn";
                 plusBtn.type = "button";
                 plusBtn.setAttribute("aria-label", "More options");
@@ -468,13 +476,17 @@ setup_js = """
                     menu.classList.toggle("open", willOpen);
                     plusBtn.classList.toggle("is-open", willOpen);
                 }, true);
+            }
 
-                const inputRow = field.parentElement;
-                if (inputRow) {
-                    inputRow.style.display = "flex";
-                    inputRow.style.alignItems = "center";
-                    inputRow.insertBefore(plusBtn, field);
-                }
+            if (preview.parentElement !== stack) stack.appendChild(preview);
+            if (field.parentElement !== stack) stack.appendChild(field);
+            if (plusBtn.parentElement !== bottomRow) bottomRow.appendChild(plusBtn);
+            if (sendBtn.parentElement !== bottomRow) bottomRow.appendChild(sendBtn);
+            if (bottomRow.parentElement !== stack) stack.appendChild(bottomRow);
+
+            const host = field.parentElement === stack ? stack.parentElement : container;
+            if (host && stack.parentElement !== host) {
+                host.appendChild(stack);
             }
         }
 
@@ -728,7 +740,6 @@ def handle_csv_payload(payload_str, history, current_catalog_csv, current_status
 
 
 def _build_user_chat_entry(image_paths: list[str], text: str):
-    """Build a single user message with image(s) on top and text below if present."""
     if image_paths and text:
         parts = [{"path": img} for img in image_paths]
         parts.append({"text": text})
