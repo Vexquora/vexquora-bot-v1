@@ -63,7 +63,7 @@ def respond_to_customer(message, history, current_catalog_csv):
     api_messages.append(types.Content(role="user", parts=[types.Part.from_text(text=message)]))
 
     response = client.models.generate_content(
-        model="gemini-4-hydrogen",
+        model="gemini-3.5-flash-lite",
         contents=api_messages,
         config=types.GenerateContentConfig(
             system_instruction=rules,
