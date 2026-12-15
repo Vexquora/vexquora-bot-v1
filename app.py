@@ -1,4 +1,5 @@
 import os
+import mimetypes
 import pandas as pd
 import gradio as gr
 from google import genai
@@ -81,7 +82,7 @@ default_catalog_csv = df.to_csv(index=False)
 # 2. Initialize Gemini client using server environment variable
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-# Custom CSS: circular buttons + grey send button when empty, green when text is typed
+# Custom CSS: circular '+' and send buttons + visible '+' menu with SVG vector icons + grey/green send button
 custom_css = """
 #chat_input button {
     border-radius: 50% !important;
@@ -93,6 +94,11 @@ custom_css = """
     align-items: center !important;
     justify-content: center !important;
     transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+/* Hide native upload button inside #chat_input since we use the '+' menu */
+#chat_input button:not(:last-of-type) {
+    display: none !important;
 }
 
 /* Default / empty state: grey send button (last button inside #chat_input) */
@@ -107,6 +113,72 @@ custom_css = """
     background-color: #16a34a !important;
     border-color: #16a34a !important;
     color: #ffffff !important;
+}
+
+/* Circular '+' button */
+#plus_btn button {
+    border-radius: 50% !important;
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+    font-size: 22px !important;
+    font-weight: 700 !important;
+    line-height: 1 !important;
+    padding: 0 !important;
+    background-color: #2563eb !important;
+    border-color: #2563eb !important;
+    color: #ffffff !important;
+}
+
+#plus_menu {
+    border: 1px solid #cbd5e1;
+    background-color: #f8fafc;
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 8px;
+}
+
+#plus_menu button {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 8px !important;
+    width: 100% !important;
+    text-align: left !important;
+    font-weight: 600 !important;
+    background-color: #ffffff !important;
+    border: 1px solid #cbd5e1 !important;
+    color: #0f172a !important;
+    padding-left: 34px !important;
+    position: relative !important;
+}
+
+#plus_menu button:hover {
+    background-color: #e2e8f0 !important;
+}
+
+/* Universal photo frame icon (square/rectangle with mountain + sun) before first button */
+#plus_menu .row > div:first-child button::before {
+    content: "";
+    position: absolute;
+    left: 12px;
+    width: 16px;
+    height: 16px;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Ccircle cx='8.5' cy='9' r='1.5'/%3E%3Cpath d='M21 16l-5-5-6 6-2-2-5 5'/%3E%3C/svg%3E") no-repeat center / contain;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Ccircle cx='8.5' cy='9' r='1.5'/%3E%3Cpath d='M21 16l-5-5-6 6-2-2-5 5'/%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+/* Folder / file icon before second button */
+#plus_menu .row > div:last-child button::before {
+    content: "";
+    position: absolute;
+    left: 12px;
+    width: 16px;
+    height: 16px;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z'/%3E%3C/svg%3E") no-repeat center / contain;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z'/%3E%3C/svg%3E") no-repeat center / contain;
 }
 """
 
@@ -142,6 +214,7 @@ STRICT RULES:
 5. Translate any fallback or handoff message into that same language instead of using a fixed English phrase.
 6. Answer simple everyday questions normally. If the user asks for real-time info you do not have (like the current time or weather), politely explain that you do not have access to real-time data in the user's language, and DO NOT offer to connect them with a human specialist. Only connect the user with a human specialist (in the user's language) when they ask for a product not in the catalog or need store assistance.
 7. When a user asks broad or general questions (for example, "what GPUs or monitors do you have?", looking for a specific resolution/refresh rate/wattage/size, or asking for recommendations for gaming, editing, streaming, or a PC build), list the matching or relevant items strictly from the CSV catalog with their exact price and stock, and give concise buying guidance tailored to their use case. If no catalog item matches a requested spec (such as a resolution or refresh rate not listed in the active catalog), state that clearly without inventing items, suggest the closest alternatives in the catalog, and only offer human specialist help if they want to check for special orders outside the catalog. You may explain panel types (OLED, IPS, AHVA, VA, TN) or general differences between Founders Edition and AIB/partner cards (such as Sapphire, Gigabyte, ASUS, MSI, ASRock, PowerColor, XFX, Sparkle, and Acer coolers, acoustics, or factory clocks) in general hardware terms without inventing catalog entries or unverified specs.
+8. When the user provides an image, inspect it carefully to identify hardware, components, labels, or setups, answer their question or give practical guidance, and only cite product names, prices, or stock from the CSV catalog when matching items to the catalog.
 
 
 CATALOG:
@@ -158,7 +231,26 @@ def parse_csv_path(csv_path: str) -> tuple[str, str]:
         return default_catalog_csv, f"Could not read CSV ({e}). Reverted to default catalog."
 
 
-def respond_to_customer(message, history, current_catalog_csv):
+def _extract_file_path(item) -> str | None:
+    if isinstance(item, dict):
+        return item.get("path") or item.get("url")
+    if isinstance(item, (list, tuple)) and item:
+        return _extract_file_path(item[0])
+    return str(item) if item else None
+
+
+def _build_image_part(image_path: str) -> types.Part | None:
+    if not image_path or not os.path.exists(image_path):
+        return None
+    mime_type, _ = mimetypes.guess_type(image_path)
+    if not mime_type or not mime_type.startswith("image/"):
+        mime_type = "image/jpeg"
+    with open(image_path, "rb") as f:
+        data = f.read()
+    return types.Part.from_bytes(data=data, mime_type=mime_type)
+
+
+def respond_to_customer(message, history, current_catalog_csv, image_paths=None):
     active_csv = current_catalog_csv if current_catalog_csv else default_catalog_csv
     rules = build_system_rules(active_csv)
 
@@ -172,7 +264,15 @@ def respond_to_customer(message, history, current_catalog_csv):
             text_val = str(content)
         api_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=text_val)]))
 
-    api_messages.append(types.Content(role="user", parts=[types.Part.from_text(text=message)]))
+    user_parts = []
+    for img_path in (image_paths or []):
+        part = _build_image_part(img_path)
+        if part is not None:
+            user_parts.append(part)
+
+    prompt_text = message.strip() if message else "Please inspect this image and help me with it."
+    user_parts.append(types.Part.from_text(text=prompt_text))
+    api_messages.append(types.Content(role="user", parts=user_parts))
 
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
@@ -183,6 +283,82 @@ def respond_to_customer(message, history, current_catalog_csv):
         ),
     )
     return response.text
+
+
+def toggle_plus_menu(is_open: bool):
+    new_state = not bool(is_open)
+    return new_state, gr.update(visible=new_state)
+
+
+def open_image_picker():
+    return (
+        False,
+        gr.update(visible=False),
+        gr.update(visible=True),
+        gr.update(visible=True),
+        gr.update(visible=True),
+        gr.update(visible=False),
+    )
+
+
+def open_csv_picker():
+    return (
+        False,
+        gr.update(visible=False),
+        gr.update(visible=False),
+        gr.update(visible=False),
+        gr.update(visible=False),
+        gr.update(visible=True),
+    )
+
+
+def send_photo_with_prompt(img_path, photo_prompt, history, current_catalog_csv, current_status):
+    history = list(history or [])
+    active_csv = current_catalog_csv if current_catalog_csv else default_catalog_csv
+    if not img_path:
+        return (
+            None,
+            "",
+            gr.update(visible=True),
+            gr.update(visible=True),
+            gr.update(visible=True),
+            history,
+            current_status,
+        )
+
+    prompt = (photo_prompt or "").strip() or (
+        "Inspect this image and give a helpful hardware/store response based on the catalog when relevant."
+    )
+    reply = respond_to_customer(prompt, history, active_csv, image_paths=[img_path])
+    history.append({"role": "user", "content": {"path": img_path}})
+    if (photo_prompt or "").strip():
+        history.append({"role": "user", "content": photo_prompt.strip()})
+    history.append({"role": "assistant", "content": reply})
+    return (
+        None,
+        "",
+        gr.update(visible=False),
+        gr.update(visible=False),
+        gr.update(visible=False),
+        history,
+        current_status,
+    )
+
+
+def handle_csv_selected(csv_path, history, current_catalog_csv, current_status):
+    history = list(history or [])
+    if not csv_path:
+        return None, gr.update(visible=False), current_catalog_csv, current_status, history
+
+    active_csv, status_msg = parse_csv_path(csv_path)
+    reply = respond_to_customer(
+        "I just uploaded a new CSV catalog. Please confirm it is loaded and summarize what's available.",
+        history,
+        active_csv,
+    )
+    history.append({"role": "user", "content": f"Uploaded catalog: {os.path.basename(csv_path)}"})
+    history.append({"role": "assistant", "content": reply})
+    return None, gr.update(visible=False), active_csv, status_msg, history
 
 
 def chat_step(submission, history, current_catalog_csv, current_status):
@@ -197,19 +373,31 @@ def chat_step(submission, history, current_catalog_csv, current_status):
         text = (str(submission) if submission else "").strip()
         files = []
 
-    if files:
-        first_file = files[0]
-        csv_path = first_file.get("path") if isinstance(first_file, dict) else str(first_file)
-        active_csv, status_msg = parse_csv_path(csv_path)
+    image_paths = []
+    for f_item in files:
+        f_path = _extract_file_path(f_item)
+        if not f_path:
+            continue
+        if f_path.lower().endswith(".csv"):
+            active_csv, status_msg = parse_csv_path(f_path)
+        else:
+            image_paths.append(f_path)
 
-    if not text and files:
+    if not text and files and not image_paths:
         text = "I just uploaded a new CSV catalog. Please confirm it is ready."
 
-    if not text:
+    if not text and not image_paths:
         return {"text": "", "files": []}, history, active_csv, status_msg
 
-    reply = respond_to_customer(text, history, active_csv)
-    history.append({"role": "user", "content": text})
+    reply = respond_to_customer(text, history, active_csv, image_paths=image_paths)
+    if image_paths:
+        for img in image_paths:
+            history.append({"role": "user", "content": {"path": img}})
+        if text:
+            history.append({"role": "user", "content": text})
+    else:
+        history.append({"role": "user", "content": text})
+
     history.append({"role": "assistant", "content": reply})
     return {"text": "", "files": []}, history, active_csv, status_msg
 
@@ -220,8 +408,9 @@ def example_step(example_text, history, current_catalog_csv, current_status):
 
 with gr.Blocks(css=custom_css, js=toggle_js) as demo:
     catalog_state = gr.State(default_catalog_csv)
+    plus_menu_open = gr.State(False)
 
-    gr.Markdown("# Vexquora AI — PC Hardware Specialist (v1.1)")
+    gr.Markdown("# Vexquora AI — PC Hardware Specialist (v1.2)")
     status_box = gr.Textbox(
         label="Catalog Status",
         value="Using default catalog (Vexquora Hardware Store).",
@@ -234,24 +423,83 @@ with gr.Blocks(css=custom_css, js=toggle_js) as demo:
         value=[
             {
                 "role": "assistant",
-                "content": "Hi! I'm the AI hardware specialist for Vexquora Hardware Store. Ask me about prices, stock, or availability for our CPUs, GPUs, and cases (e.g., Ryzen 7 9800X3D or RTX 5090).",
+                "content": "Hi! I'm the AI hardware specialist for Vexquora Hardware Store. Ask me about prices, stock, or availability, or click '+' to upload an image or a CSV catalog.",
             }
         ],
     )
 
-    msg_box = gr.MultimodalTextbox(
-        elem_id="chat_input",
-        placeholder="Ask about our CPUs, GPUs, cases, prices, or live stock...",
-        show_label=False,
-        sources=["upload"],
-        file_types=[".csv"],
-        file_count="single",
+    with gr.Group(visible=False, elem_id="plus_menu") as plus_menu:
+        with gr.Row():
+            btn_upload_image = gr.Button("Upload Photo", size="sm")
+            btn_upload_csv = gr.Button("Upload CSV", size="sm")
+
+    image_picker = gr.Image(
+        label="Upload Photo",
+        type="filepath",
+        visible=False,
     )
+
+    photo_prompt_box = gr.Textbox(
+        label="Question about the photo (optional)",
+        placeholder="Ask what this component is, check compatibility, or compare with the catalog...",
+        visible=False,
+    )
+
+    btn_send_photo = gr.Button("Enviar foto", variant="primary", visible=False)
+
+    csv_picker = gr.File(
+        label="Upload CSV",
+        file_types=[".csv"],
+        type="filepath",
+        visible=False,
+    )
+
+    with gr.Row(equal_height=True):
+        with gr.Column(scale=0, min_width=48, elem_id="plus_btn"):
+            plus_btn = gr.Button("+")
+        with gr.Column(scale=12):
+            msg_box = gr.MultimodalTextbox(
+                elem_id="chat_input",
+                placeholder="Ask about our CPUs, GPUs, cases, prices, or live stock...",
+                show_label=False,
+                sources=[],
+                file_count="single",
+            )
 
     with gr.Row():
         ex1 = gr.Button("Do you have the 9800x3d in stock?", size="sm")
         ex2 = gr.Button("How much is the 5090?", size="sm")
         ex3 = gr.Button("Is the Ryzen 5 5600 available?", size="sm")
+
+    plus_btn.click(
+        fn=toggle_plus_menu,
+        inputs=[plus_menu_open],
+        outputs=[plus_menu_open, plus_menu],
+    )
+
+    btn_upload_image.click(
+        fn=open_image_picker,
+        inputs=[],
+        outputs=[plus_menu_open, plus_menu, image_picker, photo_prompt_box, btn_send_photo, csv_picker],
+    )
+
+    btn_upload_csv.click(
+        fn=open_csv_picker,
+        inputs=[],
+        outputs=[plus_menu_open, plus_menu, image_picker, photo_prompt_box, btn_send_photo, csv_picker],
+    )
+
+    btn_send_photo.click(
+        fn=send_photo_with_prompt,
+        inputs=[image_picker, photo_prompt_box, chatbot, catalog_state, status_box],
+        outputs=[image_picker, photo_prompt_box, image_picker, photo_prompt_box, btn_send_photo, chatbot, status_box],
+    )
+
+    csv_picker.change(
+        fn=handle_csv_selected,
+        inputs=[csv_picker, chatbot, catalog_state, status_box],
+        outputs=[csv_picker, csv_picker, catalog_state, status_box, chatbot],
+    )
 
     msg_box.submit(
         fn=chat_step,
