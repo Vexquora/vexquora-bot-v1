@@ -59,6 +59,7 @@ def respond_to_customer(message, history, current_catalog_csv):
         else:
             text_val = str(content)
         api_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=text_val)]))
+
     api_messages.append(types.Content(role="user", parts=[types.Part.from_text(text=message)]))
 
     response = client.models.generate_content(
