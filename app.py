@@ -96,7 +96,16 @@ with gr.Blocks() as demo:
         interactive=False,
     )
 
-    chatbot = gr.Chatbot(label="Store Chat", height=420)
+    chatbot = gr.Chatbot(
+        label="Store Chat",
+        height=420,
+        value=[
+            {
+                "role": "assistant",
+                "content": "Hi! I'm the AI hardware specialist for Vexquora Hardware Store. Ask me about prices, stock, or availability for our CPUs, GPUs, and cases (e.g., Ryzen 7 9800X3D or RTX 5090).",
+            }
+        ],
+    )
 
     with gr.Row():
         upload_btn = gr.UploadButton(
@@ -117,6 +126,11 @@ with gr.Blocks() as demo:
             min_width=44,
         )
 
+    with gr.Row():
+        ex1 = gr.Button("Do you have the 9800x3d in stock?", size="sm")
+        ex2 = gr.Button("How much is the 5090?", size="sm")
+        ex3 = gr.Button("Is the Ryzen 5 5600 available?", size="sm")
+
     upload_btn.upload(
         fn=parse_csv_file,
         inputs=upload_btn,
@@ -133,6 +147,16 @@ with gr.Blocks() as demo:
         inputs=[msg_box, chatbot, catalog_state],
         outputs=[msg_box, chatbot],
     )
+
+    for btn in (ex1, ex2, ex3):
+        btn.click(
+            fn=lambda b=btn: b.value,
+            outputs=msg_box,
+        ).then(
+            fn=chat_step,
+            inputs=[msg_box, chatbot, catalog_state],
+            outputs=[msg_box, chatbot],
+        )
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 7860))
