@@ -64,6 +64,15 @@ products = [
     {"Product": "Sparkle Intel Arc B580 TITAN OC 12GB", "Price_USD": 449, "Stock": 4},
     {"Product": "Acer Nitro Intel Arc B580 OC 12GB", "Price_USD": 439, "Stock": 5},
     {"Product": "Sparkle Intel Arc B570 GUARDIAN OC 10GB", "Price_USD": 339, "Stock": 6},
+    {"Product": "ASUS TUF Gaming VG249Q1A 24\" 165Hz IPS Monitor", "Price_USD": 189, "Stock": 10},
+    {"Product": "AOC 24G4 24\" 180Hz IPS Gaming Monitor", "Price_USD": 169, "Stock": 12},
+    {"Product": "BenQ ZOWIE XL2546K 24.5\" 240Hz TN Esports Monitor", "Price_USD": 349, "Stock": 5},
+    {"Product": "ASUS ROG Swift Pro PG248QP 24.1\" 540Hz TN Esports Monitor", "Price_USD": 899, "Stock": 3},
+    {"Product": "Alienware AW2524HF 24.5\" 500Hz IPS Esports Monitor", "Price_USD": 649, "Stock": 4},
+    {"Product": "ASUS ROG Swift OLED PG27AQDP 27\" 480Hz OLED Esports Monitor", "Price_USD": 999, "Stock": 2},
+    {"Product": "MSI MPG 271QRX QD-OLED 27\" 360Hz 1440p Gaming Monitor", "Price_USD": 799, "Stock": 4},
+    {"Product": "ASUS ROG Swift PG27UCDM 27\" 4K 240Hz OLED Monitor", "Price_USD": 1099, "Stock": 3},
+    {"Product": "Gigabyte M28U 28\" 4K 144Hz IPS Gaming Monitor", "Price_USD": 479, "Stock": 6},
 ]
 
 df = pd.DataFrame(products)
@@ -132,7 +141,7 @@ STRICT RULES:
 4. Always reply in the exact same language the user used in their latest message (for example, Spanish if the user writes in Spanish, English if the user writes in English).
 5. Translate any fallback or handoff message into that same language instead of using a fixed English phrase.
 6. Answer simple everyday questions normally. If the user asks for real-time info you do not have (like the current time or weather), politely explain that you do not have access to real-time data in the user's language, and DO NOT offer to connect them with a human specialist. Only connect the user with a human specialist (in the user's language) when they ask for a product not in the catalog or need store assistance.
-7. When a user asks broad or general questions (for example, "what GPUs or monitors do you have?", looking for a specific resolution/refresh rate/wattage/size, or asking for recommendations for gaming, editing, streaming, or a PC build), list the matching or relevant items strictly from the CSV catalog with their exact price and stock, and give concise buying guidance tailored to their use case. You may explain panel types (OLED, IPS, AHVA, VA, TN) or general differences between Founders Edition and AIB/partner cards (such as Sapphire, Gigabyte, ASUS, MSI, ASRock, PowerColor, XFX, Sparkle, and Acer coolers, acoustics, or factory clocks) in general hardware terms without inventing catalog entries or unverified specs.
+7. When a user asks broad or general questions (for example, "what GPUs or monitors do you have?", looking for a specific resolution/refresh rate/wattage/size, or asking for recommendations for gaming, editing, streaming, or a PC build), list the matching or relevant items strictly from the CSV catalog with their exact price and stock, and give concise buying guidance tailored to their use case. If no catalog item matches a requested spec (such as a resolution or refresh rate not listed in the active catalog), state that clearly without inventing items, suggest the closest alternatives in the catalog, and only offer human specialist help if they want to check for special orders outside the catalog. You may explain panel types (OLED, IPS, AHVA, VA, TN) or general differences between Founders Edition and AIB/partner cards (such as Sapphire, Gigabyte, ASUS, MSI, ASRock, PowerColor, XFX, Sparkle, and Acer coolers, acoustics, or factory clocks) in general hardware terms without inventing catalog entries or unverified specs.
 
 
 CATALOG:
