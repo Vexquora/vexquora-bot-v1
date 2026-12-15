@@ -18,7 +18,7 @@ default_catalog_csv = df.to_csv(index=False)
 # 2. Initialize Gemini client using server environment variable
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-# Custom CSS to make the upload and send buttons circular inside the input box
+# Custom CSS: circular buttons + grey send button when empty, green when text is typed
 custom_css = """
 #chat_input button {
     border-radius: 50% !important;
@@ -29,6 +29,40 @@ custom_css = """
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+/* Default / empty state: grey send button (last button inside #chat_input) */
+#chat_input button:last-of-type {
+    background-color: #6b7280 !important;
+    border-color: #6b7280 !important;
+    color: #ffffff !important;
+}
+
+/* Active state when non-whitespace text is typed */
+#chat_input.has-text button:last-of-type {
+    background-color: #16a34a !important;
+    border-color: #16a34a !important;
+    color: #ffffff !important;
+}
+"""
+
+# JS to toggle "has-text" based on trimmed input value
+toggle_js = """
+() => {
+    const syncState = () => {
+        const container = document.getElementById("chat_input");
+        if (!container) return;
+        const field = container.querySelector("textarea, input[type='text']");
+        if (!field) return;
+        const hasRealText = field.value.trim().length > 0;
+        container.classList.toggle("has-text", hasRealText);
+    };
+
+    document.addEventListener("input", syncState, true);
+    document.addEventListener("click", () => setTimeout(syncState, 50), true);
+    document.addEventListener("keyup", () => setTimeout(syncState, 20), true);
+    setTimeout(syncState, 200);
 }
 """
 
@@ -74,7 +108,7 @@ def respond_to_customer(message, history, current_catalog_csv):
             text_val = str(content)
         api_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=text_val)]))
 
-    api_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=message)]))
+    api_messages.append(types.Content(role="user", parts=[types.Part.from_text(text=message)]))
 
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
@@ -120,7 +154,7 @@ def example_step(example_text, history, current_catalog_csv, current_status):
     return chat_step({"text": example_text, "files": []}, history, current_catalog_csv, current_status)
 
 
-with gr.Blocks(css=custom_css) as demo:
+with gr.Blocks(css=custom_css, js=toggle_js) as demo:
     catalog_state = gr.State(default_catalog_csv)
 
     gr.Markdown("# Vexquora AI — PC Hardware Specialist (v1.1)")
