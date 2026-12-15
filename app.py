@@ -1,5 +1,4 @@
 import os
-import io
 import mimetypes
 import pandas as pd
 import gradio as gr
@@ -204,29 +203,27 @@ custom_css = """
     stroke: #c4c7c5 !important;
 }
 
-#csv_payload_box {
+#csv_uploaded_trigger {
     display: none !important;
 }
 """
 
-# JS to place '+' inside #chat_input, overlay #plus_menu without shifting layout, and read PNG/image & CSV reliably
+# JS to place '+' inside #chat_input, overlay #plus_menu without shifting layout, and upload files via Gradio /upload
 setup_js = """
 () => {
-    const pushValueToHiddenTextbox = (boxId, value) => {
-        const wrapper = document.getElementById(boxId);
-        if (!wrapper) return false;
-        const input = wrapper.querySelector("textarea, input[type='text']");
-        if (!input) return false;
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set
-            || Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-        if (setter) {
-            setter.call(input, value);
-        } else {
-            input.value = value;
-        }
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-        return true;
+    window.__vexquoraPendingCsvPath = window.__vexquoraPendingCsvPath || "";
+    window.__vexquoraPendingCsvName = window.__vexquoraPendingCsvName || "";
+
+    const uploadToGradio = async (file) => {
+        const formData = new FormData();
+        formData.append("files", file, file.name);
+        const resp = await fetch("/upload", {
+            method: "POST",
+            body: formData,
+        });
+        if (!resp.ok) throw new Error("Upload failed with status " + resp.status);
+        const paths = await resp.json();
+        return Array.isArray(paths) && paths.length > 0 ? paths[0] : "";
     };
 
     const ensureNativePhotoInput = () => {
@@ -269,9 +266,17 @@ setup_js = """
             input.addEventListener("change", async () => {
                 const file = input.files && input.files[0];
                 if (!file) return;
-                const text = await file.text();
-                const payload = JSON.stringify({ name: file.name, content: text });
-                pushValueToHiddenTextbox("csv_payload_box", payload);
+                try {
+                    const serverPath = await uploadToGradio(file);
+                    if (serverPath) {
+                        window.__vexquoraPendingCsvPath = serverPath;
+                        window.__vexquoraPendingCsvName = file.name;
+                        const triggerBtn = document.querySelector("#csv_uploaded_trigger button");
+                        if (triggerBtn) triggerBtn.click();
+                    }
+                } catch (err) {
+                    console.error("CSV upload error:", err);
+                }
                 input.value = "";
             });
         }
@@ -395,13 +400,14 @@ CATALOG:
 """
 
 
-def parse_csv_content(csv_content: str, file_name: str = "catalog.csv") -> tuple[str, str]:
+def parse_csv_path(csv_path: str, file_name: str | None = None) -> tuple[str, str]:
+    display_name = file_name or os.path.basename(csv_path)
     try:
-        df_uploaded = pd.read_csv(io.StringIO(csv_content))
+        df_uploaded = pd.read_csv(csv_path)
         if df_uploaded.empty:
-            return default_catalog_csv, f"CSV '{file_name}' is empty. Reverted to default catalog."
+            return default_catalog_csv, f"CSV '{display_name}' is empty. Reverted to default catalog."
         csv_text = df_uploaded.to_csv(index=False)
-        return csv_text, f"Loaded custom catalog ({len(df_uploaded)} products) from {file_name}."
+        return csv_text, f"Loaded custom catalog ({len(df_uploaded)} products) from {display_name}."
     except Exception as e:
         return default_catalog_csv, f"Could not read CSV ({e}). Reverted to default catalog."
 
@@ -507,29 +513,21 @@ def send_photo_with_prompt(img_path, photo_prompt, history, current_catalog_csv,
     )
 
 
-def handle_csv_payload(payload_str, history, current_catalog_csv, current_status):
+def process_uploaded_csv(server_path: str, file_name: str, history, current_catalog_csv, current_status):
     history = list(history or [])
-    if not payload_str or not payload_str.strip():
-        return "", current_catalog_csv, current_status, history
+    if not server_path or not os.path.exists(server_path):
+        return current_catalog_csv, current_status, history
 
-    import json
-    try:
-        data = json.loads(payload_str)
-        file_name = data.get("name") or "catalog.csv"
-        csv_content = data.get("content") or ""
-    except Exception:
-        file_name = "catalog.csv"
-        csv_content = payload_str
-
-    active_csv, status_msg = parse_csv_content(csv_content, file_name=file_name)
+    display_name = file_name or os.path.basename(server_path)
+    active_csv, status_msg = parse_csv_path(server_path, file_name=display_name)
     reply = respond_to_customer(
         "I just uploaded a new CSV catalog. Please confirm it is loaded and summarize what's available.",
         history,
         active_csv,
     )
-    history.append({"role": "user", "content": f"Uploaded catalog: {file_name}"})
+    history.append({"role": "user", "content": f"Uploaded catalog: {display_name}"})
     history.append({"role": "assistant", "content": reply})
-    return "", active_csv, status_msg, history
+    return active_csv, status_msg, history
 
 
 def chat_step(submission, history, current_catalog_csv, current_status):
@@ -550,11 +548,7 @@ def chat_step(submission, history, current_catalog_csv, current_status):
         if not f_path:
             continue
         if f_path.lower().endswith(".csv"):
-            try:
-                with open(f_path, "r", encoding="utf-8", errors="replace") as f:
-                    active_csv, status_msg = parse_csv_content(f.read(), file_name=os.path.basename(f_path))
-            except Exception as e:
-                status_msg = f"Could not read CSV ({e})."
+            active_csv, status_msg = parse_csv_path(f_path)
         else:
             image_paths.append(f_path)
 
@@ -602,11 +596,7 @@ with gr.Blocks() as demo:
         ],
     )
 
-    csv_payload_box = gr.Textbox(
-        elem_id="csv_payload_box",
-        value="",
-        visible=False,
-    )
+    csv_uploaded_trigger = gr.Button("Apply CSV", elem_id="csv_uploaded_trigger")
 
     image_picker = gr.Image(
         label="Upload Photo",
@@ -650,10 +640,19 @@ with gr.Blocks() as demo:
         outputs=[image_picker, photo_prompt_box, image_picker, photo_prompt_box, btn_send_photo, chatbot, status_box],
     )
 
-    csv_payload_box.change(
-        fn=handle_csv_payload,
-        inputs=[csv_payload_box, chatbot, catalog_state, status_box],
-        outputs=[csv_payload_box, catalog_state, status_box, chatbot],
+    csv_uploaded_trigger.click(
+        fn=process_uploaded_csv,
+        inputs=[chatbot, catalog_state, status_box],
+        outputs=[catalog_state, status_box, chatbot],
+        js="""
+        (history, catalogState, statusBox) => {
+            const p = window.__vexquoraPendingCsvPath || "";
+            const n = window.__vexquoraPendingCsvName || "";
+            window.__vexquoraPendingCsvPath = "";
+            window.__vexquoraPendingCsvName = "";
+            return [p, n, history, catalogState, statusBox];
+        }
+        """,
     )
 
     msg_box.submit(
