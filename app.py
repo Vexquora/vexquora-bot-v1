@@ -4,37 +4,66 @@ import gradio as gr
 from google import genai
 from google.genai import types
 
-# 1. Hardware store product catalog
+# 1. Hardware store product catalog (sample demo pricing aligned with late-2026 market trends)
 products = [
     {"Product": "Ryzen 7 9800X3D", "Price_USD": 599, "Stock": 5},
     {"Product": "ASUS ROG ASTRAL GeForce RTX 5090 White OC Edition", "Price_USD": 9899, "Stock": 2},
-    {"Product": "Ryzen 5 5600", "Price_USD": 99, "Stock": 0},
+    {"Product": "Ryzen 5 5600", "Price_USD": 129, "Stock": 0},
     {"Product": "Lian Li o11 Vision Compact", "Price_USD": 219, "Stock": 10},
     {"Product": "Intel Core Ultra 7 265K", "Price_USD": 399, "Stock": 7},
-    {"Product": "GeForce RTX 5070 Ti 16GB", "Price_USD": 749, "Stock": 4},
+    {"Product": "GeForce RTX 5070 Ti 16GB", "Price_USD": 1099, "Stock": 4},
     {"Product": "Noctua NH-D15 G2 CPU Cooler", "Price_USD": 149, "Stock": 6},
     {"Product": "Arctic Liquid Freezer III 360 AIO", "Price_USD": 109, "Stock": 8},
     {"Product": "Corsair iCUE LINK QX120 RGB 3-Pack Fans", "Price_USD": 129, "Stock": 9},
-    {"Product": "Arctic P12 Max 120mm Fan", "Price_USD": 14, "Stock": 25},
-    {"Product": "Corsair RM850e 850W ATX 3.1 PSU", "Price_USD": 119, "Stock": 11},
-    {"Product": "G.SKILL Trident Z5 Neo 32GB DDR5-6000 CL30", "Price_USD": 115, "Stock": 12},
-    {"Product": "Samsung 990 PRO 2TB NVMe SSD", "Price_USD": 169, "Stock": 14},
-    {"Product": "WD Black SN850X 1TB NVMe SSD", "Price_USD": 89, "Stock": 0},
-    {"Product": "MSI MAG B650 Tomahawk WiFi Motherboard", "Price_USD": 199, "Stock": 5},
-    {"Product": "ASUS TUF Gaming X870-PLUS WiFi Motherboard", "Price_USD": 289, "Stock": 3},
-    {"Product": "NZXT H6 Flow Mid-Tower Case", "Price_USD": 109, "Stock": 6},
+    {"Product": "Arctic P12 Max 120mm Fan", "Price_USD": 16, "Stock": 25},
+    {"Product": "Corsair RM850e 850W ATX 3.1 PSU", "Price_USD": 129, "Stock": 11},
+    {"Product": "G.SKILL Trident Z5 Neo 32GB DDR5-6000 CL30", "Price_USD": 620, "Stock": 12},
+    {"Product": "Samsung 990 PRO 2TB NVMe SSD", "Price_USD": 379, "Stock": 14},
+    {"Product": "WD Black SN850X 1TB NVMe SSD", "Price_USD": 249, "Stock": 0},
+    {"Product": "MSI MAG B650 Tomahawk WiFi Motherboard", "Price_USD": 219, "Stock": 5},
+    {"Product": "ASUS TUF Gaming X870-PLUS WiFi Motherboard", "Price_USD": 299, "Stock": 3},
+    {"Product": "NZXT H6 Flow Mid-Tower Case", "Price_USD": 119, "Stock": 6},
     {"Product": "AMD Ryzen 9 9950X3D", "Price_USD": 699, "Stock": 3},
-    {"Product": "GeForce RTX 5080 16GB", "Price_USD": 999, "Stock": 4},
-    {"Product": "Radeon RX 9070 XT 16GB", "Price_USD": 599, "Stock": 6},
-    {"Product": "Thermalright Phantom Spirit 120 SE CPU Cooler", "Price_USD": 35, "Stock": 18},
-    {"Product": "Lian Li UNI FAN SL-INF 120 RGB 3-Pack", "Price_USD": 89, "Stock": 7},
+    {"Product": "GeForce RTX 5080 16GB", "Price_USD": 1799, "Stock": 4},
+    {"Product": "Radeon RX 9070 XT 16GB", "Price_USD": 899, "Stock": 6},
+    {"Product": "Thermalright Phantom Spirit 120 SE CPU Cooler", "Price_USD": 39, "Stock": 18},
+    {"Product": "Lian Li UNI FAN SL-INF 120 RGB 3-Pack", "Price_USD": 99, "Stock": 7},
     {"Product": "Hyte Y70 Touch Infinite Case", "Price_USD": 379, "Stock": 2},
-    {"Product": "Corsair Vengeance 32GB DDR5-6000 CL30", "Price_USD": 109, "Stock": 15},
-    {"Product": "Seasonic Focus GX-1000 ATX 3.1 1000W PSU", "Price_USD": 179, "Stock": 5},
+    {"Product": "Corsair Vengeance 32GB DDR5-6000 CL30", "Price_USD": 540, "Stock": 15},
+    {"Product": "Seasonic Focus GX-1000 ATX 3.1 1000W PSU", "Price_USD": 189, "Stock": 5},
     {"Product": "ASUS ROG Swift PG27AQDM 27\" 240Hz OLED Monitor", "Price_USD": 799, "Stock": 4},
     {"Product": "LG UltraGear 27GR95QE-B 27\" 240Hz OLED Monitor", "Price_USD": 699, "Stock": 3},
     {"Product": "Alienware AW3423DWF 34\" 165Hz QD-OLED Monitor", "Price_USD": 749, "Stock": 5},
     {"Product": "Gigabyte M27Q 27\" 170Hz IPS Gaming Monitor", "Price_USD": 229, "Stock": 9},
+    {"Product": "NVIDIA GeForce RTX 5090 Founders Edition", "Price_USD": 4299, "Stock": 2},
+    {"Product": "NVIDIA GeForce RTX 5080 Founders Edition", "Price_USD": 1699, "Stock": 5},
+    {"Product": "MSI GeForce RTX 5080 GAMING TRIO OC 16GB", "Price_USD": 1999, "Stock": 4},
+    {"Product": "Gigabyte GeForce RTX 5070 Ti GAMING OC 16GB", "Price_USD": 1179, "Stock": 6},
+    {"Product": "ASUS TUF Gaming GeForce RTX 5070 Ti OC 16GB", "Price_USD": 1229, "Stock": 3},
+    {"Product": "Sapphire PULSE Radeon RX 9070 XT 16GB", "Price_USD": 949, "Stock": 8},
+    {"Product": "Sapphire NITRO+ Radeon RX 9070 XT 16GB", "Price_USD": 1149, "Stock": 4},
+    {"Product": "Gigabyte Radeon RX 9070 XT GAMING OC 16GB", "Price_USD": 979, "Stock": 5},
+    {"Product": "Gigabyte Radeon RX 9070 GAMING OC 16GB", "Price_USD": 879, "Stock": 5},
+    {"Product": "Sapphire PULSE Radeon RX 9060 XT 16GB", "Price_USD": 649, "Stock": 7},
+    {"Product": "Intel Arc B580 Limited Edition 12GB", "Price_USD": 429, "Stock": 6},
+    {"Product": "ASRock Intel Arc B580 Challenger OC 12GB", "Price_USD": 459, "Stock": 5},
+    {"Product": "ASRock Intel Arc B570 Challenger OC 10GB", "Price_USD": 349, "Stock": 8},
+    {"Product": "Patriot Viper Venom 32GB DDR5-6000 CL30", "Price_USD": 485, "Stock": 9},
+    {"Product": "Kingston NV3 1TB PCIe 4.0 NVMe SSD", "Price_USD": 159, "Stock": 12},
+    {"Product": "Samsung 9100 PRO 1TB PCIe 5.0 NVMe SSD", "Price_USD": 269, "Stock": 4},
+    {"Product": "be quiet! Pure Power 12 M 750W ATX 3.1 PSU", "Price_USD": 109, "Stock": 8},
+    {"Product": "Fractal Design North Mesh Case", "Price_USD": 139, "Stock": 6},
+    {"Product": "Sapphire PULSE Radeon RX 9070 16GB", "Price_USD": 849, "Stock": 7},
+    {"Product": "Sapphire NITRO+ Radeon RX 9070 16GB", "Price_USD": 969, "Stock": 3},
+    {"Product": "ASUS TUF Gaming Radeon RX 9070 XT OC 16GB", "Price_USD": 1099, "Stock": 4},
+    {"Product": "ASUS Prime Radeon RX 9070 XT OC 16GB", "Price_USD": 959, "Stock": 6},
+    {"Product": "PowerColor Hellhound Radeon RX 9070 XT 16GB", "Price_USD": 989, "Stock": 5},
+    {"Product": "PowerColor Red Devil Radeon RX 9070 XT 16GB", "Price_USD": 1169, "Stock": 2},
+    {"Product": "ASRock Steel Legend Radeon RX 9070 XT 16GB", "Price_USD": 969, "Stock": 5},
+    {"Product": "XFX Swift Radeon RX 9070 XT Triple Fan 16GB", "Price_USD": 929, "Stock": 6},
+    {"Product": "Sparkle Intel Arc B580 TITAN OC 12GB", "Price_USD": 449, "Stock": 4},
+    {"Product": "Acer Nitro Intel Arc B580 OC 12GB", "Price_USD": 439, "Stock": 5},
+    {"Product": "Sparkle Intel Arc B570 GUARDIAN OC 10GB", "Price_USD": 339, "Stock": 6},
 ]
 
 df = pd.DataFrame(products)
@@ -98,12 +127,12 @@ You are the AI hardware specialist for 'Vexquora Hardware Store'.
 Your tone is expert, helpful, and concise.
 STRICT RULES:
 1. Only use the CSV catalog data below for product names, prices, and stock. Never invent product names, prices, or stock quantities that are not in the provided CSV catalog.
-2. Match abbreviated or partial product names to the closest item in the catalog (for example, "9800x3d" refers to "Ryzen 7 9800X3D", "5090" refers to "ASUS ROG ASTRAL GeForce RTX 5090 White OC Edition").
+2. Match abbreviated or partial product names to the closest item in the catalog (for example, "9800x3d" refers to "Ryzen 7 9800X3D", "5090" refers to "ASUS ROG ASTRAL GeForce RTX 5090 White OC Edition" or "NVIDIA GeForce RTX 5090 Founders Edition", "b580" refers to Intel Arc B580 models in the catalog).
 3. If Stock is 0, say it is out of stock and recommend another product from the list.
 4. Always reply in the exact same language the user used in their latest message (for example, Spanish if the user writes in Spanish, English if the user writes in English).
 5. Translate any fallback or handoff message into that same language instead of using a fixed English phrase.
 6. Answer simple everyday questions normally. If the user asks for real-time info you do not have (like the current time or weather), politely explain that you do not have access to real-time data in the user's language, and DO NOT offer to connect them with a human specialist. Only connect the user with a human specialist (in the user's language) when they ask for a product not in the catalog or need store assistance.
-7. When a user asks broad or general questions (for example, "what monitors do you have?" or looking for a specific size/resolution/refresh rate or use case like gaming, editing, or office work), list the matching or relevant items strictly from the CSV catalog with their exact price and stock, and give concise buying guidance tailored to their use case. You may explain panel types in general terms (OLED, IPS, AHVA, VA, TN) for gaming, editing, or general use, while never claiming a specific catalog model has a panel type or spec unless clearly supported by its catalog entry or general hardware knowledge without inventing catalog entries.
+7. When a user asks broad or general questions (for example, "what GPUs or monitors do you have?", looking for a specific resolution/refresh rate/wattage/size, or asking for recommendations for gaming, editing, streaming, or a PC build), list the matching or relevant items strictly from the CSV catalog with their exact price and stock, and give concise buying guidance tailored to their use case. You may explain panel types (OLED, IPS, AHVA, VA, TN) or general differences between Founders Edition and AIB/partner cards (such as Sapphire, Gigabyte, ASUS, MSI, ASRock, PowerColor, XFX, Sparkle, and Acer coolers, acoustics, or factory clocks) in general hardware terms without inventing catalog entries or unverified specs.
 
 
 CATALOG:
