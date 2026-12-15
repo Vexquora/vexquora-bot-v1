@@ -86,14 +86,12 @@ default_catalog_csv = df.to_csv(index=False)
 # 2. Initialize Gemini client using server environment variable
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-# Minimalist dark CSS: '+' inside #chat_input + overlay floating menu that never pushes layout + photo preview
 custom_css = """
 #composer_wrapper {
     position: relative !important;
     overflow: visible !important;
 }
 
-/* Top-left thumbnail preview above #chat_input before sending */
 #attached_photo_preview {
     display: none;
     position: relative;
@@ -146,7 +144,6 @@ custom_css = """
     background: rgba(15, 16, 18, 0.95);
 }
 
-/* Circular '+' trigger button inside #chat_input */
 #inline_plus_btn {
     border-radius: 50% !important;
     width: 34px !important;
@@ -181,8 +178,9 @@ custom_css = """
     background-color: #333537 !important;
 }
 
-/* Circular send button inside #chat_input */
-#chat_input button {
+#chat_input button[aria-label="Send"],
+#chat_input button[type="submit"],
+#chat_input button:last-of-type {
     border-radius: 50% !important;
     width: 36px !important;
     height: 36px !important;
@@ -191,25 +189,23 @@ custom_css = """
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    transition: background-color 0.15s ease, color 0.15s ease !important;
-}
-
-/* Default / empty state: grey send button */
-#chat_input button:last-of-type {
     background-color: #3f4147 !important;
     border-color: #3f4147 !important;
     color: #e4e4e7 !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
 }
 
-/* Active state when non-whitespace text is typed or a photo is attached */
+#chat_input.has-text button[aria-label="Send"],
+#chat_input.has-text button[type="submit"],
 #chat_input.has-text button:last-of-type,
+#composer_wrapper.has-attached-photo #chat_input button[aria-label="Send"],
+#composer_wrapper.has-attached-photo #chat_input button[type="submit"],
 #composer_wrapper.has-attached-photo #chat_input button:last-of-type {
     background-color: #16a34a !important;
     border-color: #16a34a !important;
     color: #ffffff !important;
 }
 
-/* Floating dark minimalist overlay menu (positioned above input, zero layout shift) */
 #plus_menu {
     position: absolute !important;
     bottom: calc(100% + 8px) !important;
@@ -261,7 +257,6 @@ custom_css = """
     stroke: #c4c7c5 !important;
 }
 
-/* Keep mounted in DOM so Gradio change event always fires */
 #csv_payload_box,
 #photo_payload_box {
     position: fixed !important;
@@ -274,7 +269,6 @@ custom_css = """
 }
 """
 
-# JS to place '+' inside #chat_input, overlay #plus_menu without shifting layout, show photo preview, and pass CSV/Photo cleanly
 setup_js = """
 () => {
     const setReactOrGradioValue = (el, val) => {
@@ -350,12 +344,11 @@ setup_js = """
                     const boxWrapper = document.getElementById("photo_payload_box");
                     const targetInput = boxWrapper ? boxWrapper.querySelector("textarea, input[type='text']") : null;
                     if (targetInput) {
-                        const payload = JSON.stringify({
+                        setReactOrGradioValue(targetInput, JSON.stringify({
                             name: file.name,
                             data_url: dataUrl,
                             ts: Date.now()
-                        });
-                        setReactOrGradioValue(targetInput, payload);
+                        }));
                     }
                     const chatField = document.querySelector("#chat_input textarea, #chat_input input[type='text']");
                     if (chatField) chatField.focus();
@@ -384,12 +377,11 @@ setup_js = """
                 const boxWrapper = document.getElementById("csv_payload_box");
                 const targetInput = boxWrapper ? boxWrapper.querySelector("textarea, input[type='text']") : null;
                 if (targetInput) {
-                    const payload = JSON.stringify({
+                    setReactOrGradioValue(targetInput, JSON.stringify({
                         name: file.name,
                         content: content,
                         ts: Date.now()
-                    });
-                    setReactOrGradioValue(targetInput, payload);
+                    }));
                 }
                 input.value = "";
             });
@@ -415,6 +407,11 @@ setup_js = """
         if (field) {
             const hasRealText = field.value.trim().length > 0;
             container.classList.toggle("has-text", hasRealText);
+
+            const sendBtn = container.querySelector("button[aria-label='Send'], button[type='submit'], button:last-of-type");
+            if (sendBtn && (hasRealText || wrapper.classList.contains("has-attached-photo"))) {
+                sendBtn.disabled = false;
+            }
 
             if (!document.getElementById("inline_plus_btn")) {
                 const plusBtn = document.createElement("button");
@@ -510,8 +507,12 @@ setup_js = """
 
     document.addEventListener("input", ensureUI, true);
     document.addEventListener("keyup", () => setTimeout(ensureUI, 20), true);
-    setTimeout(ensureUI, 150);
-    setTimeout(ensureUI, 500);
+
+    const observer = new MutationObserver(() => ensureUI());
+    observer.observe(document.body || document.documentElement, { childList: true, subtree: true });
+
+    setTimeout(ensureUI, 100);
+    setTimeout(ensureUI, 400);
 }
 """
 
