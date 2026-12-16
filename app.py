@@ -1,6 +1,8 @@
 import os
 import io
 import json
+import base64
+import tempfile
 import mimetypes
 import pandas as pd
 import gradio as gr
@@ -84,11 +86,99 @@ default_catalog_csv = df.to_csv(index=False)
 # 2. Initialize Gemini client using server environment variable
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
-# Minimalist dark CSS: '+' inside #chat_input + overlay floating menu that never pushes layout
 custom_css = """
 #composer_wrapper {
     position: relative !important;
     overflow: visible !important;
+}
+
+#composer_wrapper.has-attached-photo #chat_input {
+    border-radius: 24px !important;
+    padding: 12px 14px 10px 14px !important;
+}
+
+#composer_wrapper.has-attached-photo #chat_input > div,
+#composer_wrapper.has-attached-photo #chat_input .input-row,
+#composer_wrapper.has-attached-photo #chat_input [class*="row"] {
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    position: relative !important;
+}
+
+#attached_photo_preview {
+    display: none;
+    position: relative;
+    width: 92px;
+    height: 92px;
+    flex: 0 0 92px;
+    margin: 0 12px 10px 2px;
+    border-radius: 16px;
+    overflow: hidden;
+    background-color: #f3f4f6;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+#composer_wrapper.has-attached-photo #attached_photo_preview {
+    display: block !important;
+}
+
+#attached_photo_preview img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    display: block !important;
+}
+
+#attached_photo_preview .remove-photo-btn {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(20, 21, 24, 0.78);
+    color: #ffffff;
+    font-size: 14px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 0.14s ease, background-color 0.14s ease;
+}
+
+#attached_photo_preview:hover .remove-photo-btn,
+#attached_photo_preview .remove-photo-btn:focus {
+    opacity: 1;
+}
+
+#attached_photo_preview .remove-photo-btn:hover {
+    background: rgba(15, 16, 18, 0.95);
+}
+
+#composer_wrapper.has-attached-photo #chat_input textarea {
+    order: 2;
+    width: auto !important;
+    flex: 1 1 calc(100% - 165px) !important;
+    min-width: 140px !important;
+    min-height: 52px !important;
+    margin-bottom: 8px !important;
+}
+
+#composer_wrapper.has-attached-photo #chat_input button.vex-send-btn {
+    order: 3;
+    margin-left: auto !important;
+    margin-bottom: 42px !important;
+}
+
+#composer_wrapper.has-attached-photo #inline_plus_btn {
+    order: 4;
+    position: absolute !important;
+    right: 1px !important;
+    bottom: 4px !important;
+    margin: 0 !important;
 }
 
 /* Circular '+' trigger button inside #chat_input */
@@ -127,33 +217,31 @@ custom_css = """
 }
 
 /* Circular send button inside #chat_input */
-#chat_input button {
+#chat_input button.vex-send-btn {
     border-radius: 50% !important;
     width: 36px !important;
     height: 36px !important;
     min-width: 36px !important;
+    max-width: 36px !important;
+    min-height: 36px !important;
+    max-height: 36px !important;
     padding: 0 !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
+    background-color: #3f4147 !important;
+    border: 1px solid #3f4147 !important;
+    color: #e4e4e7 !important;
     transition: background-color 0.15s ease, color 0.15s ease !important;
 }
 
-/* Default / empty state: grey send button */
-#chat_input button:last-of-type {
-    background-color: #3f4147 !important;
-    border-color: #3f4147 !important;
-    color: #e4e4e7 !important;
-}
-
-/* Active state when non-whitespace text is typed */
-#chat_input.has-text button:last-of-type {
+#chat_input button.vex-send-btn.is-active {
     background-color: #16a34a !important;
     border-color: #16a34a !important;
     color: #ffffff !important;
 }
 
-/* Floating dark minimalist overlay menu (positioned above input, zero layout shift) */
+/* Floating dark minimalist overlay menu */
 #plus_menu {
     position: absolute !important;
     bottom: calc(100% + 8px) !important;
@@ -206,7 +294,8 @@ custom_css = """
 }
 
 /* Keep mounted in DOM so Gradio change event always fires */
-#csv_payload_box {
+#csv_payload_box,
+#photo_payload_box {
     position: fixed !important;
     left: -9999px !important;
     top: -9999px !important;
@@ -217,10 +306,9 @@ custom_css = """
 }
 """
 
-# JS to place '+' inside #chat_input, overlay #plus_menu without shifting layout, and pass CSV content cleanly
 setup_js = """
 () => {
-    const setReactOrGradioValue = (el, val) => {
+    const setFieldValue = (el, val) => {
         if (!el) return;
         const proto = el.tagName === "TEXTAREA"
             ? window.HTMLTextAreaElement.prototype
@@ -233,6 +321,100 @@ setup_js = """
         }
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    const findSendBtn = (container) => {
+        if (!container) return null;
+        const buttons = Array.from(container.querySelectorAll("button")).filter(
+            (b) => b.id !== "inline_plus_btn" && !b.classList.contains("remove-photo-btn")
+        );
+        return buttons.length ? buttons[buttons.length - 1] : null;
+    };
+
+    const syncSendBtnState = () => {
+        const container = document.getElementById("chat_input");
+        const wrapper = document.getElementById("composer_wrapper");
+        if (!container || !wrapper) return;
+
+        const field = container.querySelector("textarea, input[type='text']");
+        const hasRealText = field ? field.value.trim().length > 0 : false;
+        const hasPhoto = wrapper.classList.contains("has-attached-photo");
+        const isActive = hasRealText || hasPhoto;
+
+        container.classList.toggle("has-text", hasRealText);
+
+        const sendBtn = findSendBtn(container);
+        if (sendBtn) {
+            sendBtn.classList.add("vex-send-btn");
+            sendBtn.style.setProperty("border-radius", "50%", "important");
+            sendBtn.style.setProperty("width", "36px", "important");
+            sendBtn.style.setProperty("height", "36px", "important");
+            sendBtn.style.setProperty("min-width", "36px", "important");
+            sendBtn.style.setProperty("max-width", "36px", "important");
+            sendBtn.style.setProperty("min-height", "36px", "important");
+            sendBtn.style.setProperty("max-height", "36px", "important");
+            sendBtn.style.setProperty("padding", "0", "important");
+
+            if (isActive) {
+                sendBtn.classList.add("is-active");
+                sendBtn.disabled = false;
+                sendBtn.style.setProperty("background-color", "#16a34a", "important");
+                sendBtn.style.setProperty("border-color", "#16a34a", "important");
+                sendBtn.style.setProperty("color", "#ffffff", "important");
+            } else {
+                sendBtn.classList.remove("is-active");
+                sendBtn.style.setProperty("background-color", "#3f4147", "important");
+                sendBtn.style.setProperty("border-color", "#3f4147", "important");
+                sendBtn.style.setProperty("color", "#e4e4e7", "important");
+            }
+        }
+    };
+
+    const clearPhotoPreview = () => {
+        const wrapper = document.getElementById("composer_wrapper");
+        const preview = document.getElementById("attached_photo_preview");
+        if (wrapper) wrapper.classList.remove("has-attached-photo");
+        if (preview) {
+            preview.innerHTML = "";
+        }
+        const photoBox = document.getElementById("photo_payload_box");
+        const photoInput = photoBox ? photoBox.querySelector("textarea, input[type='text']") : null;
+        if (photoInput) setFieldValue(photoInput, "");
+        syncSendBtnState();
+    };
+
+    const renderPhotoPreview = (fileName, dataUrl) => {
+        const container = document.getElementById("chat_input");
+        const wrapper = document.getElementById("composer_wrapper");
+        if (!container || !wrapper) return;
+
+        const field = container.querySelector("textarea, input[type='text']");
+        const inputRow = field ? field.parentElement : container;
+
+        let preview = document.getElementById("attached_photo_preview");
+        if (!preview) {
+            preview = document.createElement("div");
+            preview.id = "attached_photo_preview";
+            preview.style.order = "1";
+        }
+        if (inputRow && preview.parentElement !== inputRow) {
+            inputRow.insertBefore(preview, field || null);
+        }
+
+        wrapper.classList.add("has-attached-photo");
+        preview.innerHTML = `
+            <img src="${dataUrl}" alt="${fileName}" />
+            <button type="button" class="remove-photo-btn" aria-label="Remove photo">&times;</button>
+        `;
+        const removeBtn = preview.querySelector(".remove-photo-btn");
+        if (removeBtn) {
+            removeBtn.addEventListener("click", (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                clearPhotoPreview();
+            });
+        }
+        syncSendBtnState();
     };
 
     const ensureNativePhotoInput = () => {
@@ -248,14 +430,25 @@ setup_js = """
             input.addEventListener("change", () => {
                 const file = input.files && input.files[0];
                 if (!file) return;
-                const grImgInput = document.querySelector("#gradio_image_picker input[type='file']");
-                if (grImgInput) {
-                    const dt = new DataTransfer();
-                    dt.items.add(file);
-                    grImgInput.files = dt.files;
-                    grImgInput.dispatchEvent(new Event("change", { bubbles: true }));
-                    grImgInput.dispatchEvent(new Event("input", { bubbles: true }));
-                }
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const dataUrl = typeof reader.result === "string" ? reader.result : "";
+                    if (!dataUrl) return;
+                    renderPhotoPreview(file.name, dataUrl);
+                    const boxWrapper = document.getElementById("photo_payload_box");
+                    const targetInput = boxWrapper ? boxWrapper.querySelector("textarea, input[type='text']") : null;
+                    if (targetInput) {
+                        const payload = JSON.stringify({
+                            name: file.name,
+                            data_url: dataUrl,
+                            ts: Date.now()
+                        });
+                        setFieldValue(targetInput, payload);
+                    }
+                    const chatField = document.querySelector("#chat_input textarea, #chat_input input[type='text']");
+                    if (chatField) chatField.focus();
+                };
+                reader.readAsDataURL(file);
                 input.value = "";
             });
         }
@@ -284,7 +477,7 @@ setup_js = """
                         content: content,
                         ts: Date.now()
                     });
-                    setReactOrGradioValue(targetInput, payload);
+                    setFieldValue(targetInput, payload);
                 }
                 input.value = "";
             });
@@ -302,9 +495,6 @@ setup_js = """
 
         const field = container.querySelector("textarea, input[type='text']");
         if (field) {
-            const hasRealText = field.value.trim().length > 0;
-            container.classList.toggle("has-text", hasRealText);
-
             if (!document.getElementById("inline_plus_btn")) {
                 const plusBtn = document.createElement("button");
                 plusBtn.id = "inline_plus_btn";
@@ -378,11 +568,30 @@ setup_js = """
                 }
             });
         }
+
+        syncSendBtnState();
     };
 
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey) {
+            const chatField = document.querySelector("#chat_input textarea, #chat_input input[type='text']");
+            if (chatField && e.target === chatField) {
+                setTimeout(clearPhotoPreview, 120);
+            }
+        }
+    }, true);
+
+    document.addEventListener("click", (e) => {
+        const sendBtn = e.target.closest("#chat_input button.vex-send-btn");
+        if (sendBtn) {
+            setTimeout(clearPhotoPreview, 120);
+        }
+        setTimeout(ensureUI, 50);
+    }, true);
+
     document.addEventListener("input", ensureUI, true);
-    document.addEventListener("click", () => setTimeout(ensureUI, 50), true);
     document.addEventListener("keyup", () => setTimeout(ensureUI, 20), true);
+    setInterval(syncSendBtnState, 200);
     setTimeout(ensureUI, 150);
     setTimeout(ensureUI, 500);
 }
@@ -420,6 +629,31 @@ def parse_csv_content(csv_content: str, file_name: str = "catalog.csv") -> tuple
         return default_catalog_csv, f"Could not read CSV ({e}). Reverted to default catalog."
 
 
+def _save_data_url_to_temp(data_url: str, file_name: str = "image.png") -> str | None:
+    if not data_url or "," not in data_url:
+        return None
+    header, b64_data = data_url.split(",", 1)
+    ext = ".png"
+    if "jpeg" in header or "jpg" in header:
+        ext = ".jpg"
+    elif "webp" in header:
+        ext = ".webp"
+    elif "gif" in header:
+        ext = ".gif"
+    elif file_name and "." in file_name:
+        ext = os.path.splitext(file_name)[1].lower() or ".png"
+
+    try:
+        raw_bytes = base64.b64decode(b64_data)
+        tmp_file = tempfile.NamedTemporaryFile(delete=False, suffix=ext)
+        tmp_file.write(raw_bytes)
+        tmp_file.flush()
+        tmp_file.close()
+        return tmp_file.name
+    except Exception:
+        return None
+
+
 def _extract_file_path(item) -> str | None:
     if isinstance(item, dict):
         return item.get("path") or item.get("url")
@@ -439,19 +673,53 @@ def _build_image_part(image_path: str) -> types.Part | None:
     return types.Part.from_bytes(data=data, mime_type=mime_type)
 
 
+def _extract_turn_parts(content) -> list[types.Part]:
+    parts: list[types.Part] = []
+    if isinstance(content, list):
+        for item in content:
+            parts.extend(_extract_turn_parts(item))
+    elif isinstance(content, dict):
+        if content.get("text"):
+            parts.append(types.Part.from_text(text=str(content["text"])))
+        p_path = content.get("path") or content.get("url")
+        if p_path:
+            img_part = _build_image_part(str(p_path))
+            if img_part is not None:
+                parts.append(img_part)
+    elif isinstance(content, (tuple, set)):
+        for item in content:
+            parts.extend(_extract_turn_parts(item))
+    elif content is not None:
+        obj_path = getattr(content, "path", None)
+        if isinstance(obj_path, str) and os.path.exists(obj_path):
+            img_part = _build_image_part(obj_path)
+            if img_part is not None:
+                parts.append(img_part)
+            return parts
+
+        text_val = str(content).strip()
+        if text_val:
+            if os.path.exists(text_val):
+                img_part = _build_image_part(text_val)
+                if img_part is not None:
+                    parts.append(img_part)
+            else:
+                parts.append(types.Part.from_text(text=text_val))
+    return parts
+
+
 def respond_to_customer(message, history, current_catalog_csv, image_paths=None):
     active_csv = current_catalog_csv if current_catalog_csv else default_catalog_csv
     rules = build_system_rules(active_csv)
 
     api_messages = []
-    for turn in history:
-        role = "user" if turn["role"] == "user" else "model"
-        content = turn["content"]
-        if isinstance(content, list):
-            text_val = " ".join(part.get("text", "") for part in content if isinstance(part, dict))
-        else:
-            text_val = str(content)
-        api_messages.append(types.Content(role=role, parts=[types.Part.from_text(text=text_val)]))
+    for turn in (history or []):
+        if not isinstance(turn, dict):
+            continue
+        role = "user" if turn.get("role") == "user" else "model"
+        turn_parts = _extract_turn_parts(turn.get("content"))
+        if turn_parts:
+            api_messages.append(types.Content(role=role, parts=turn_parts))
 
     user_parts = []
     for img_path in (image_paths or []):
@@ -459,8 +727,15 @@ def respond_to_customer(message, history, current_catalog_csv, image_paths=None)
         if part is not None:
             user_parts.append(part)
 
-    prompt_text = message.strip() if message else "Please inspect this image and help me with it."
-    user_parts.append(types.Part.from_text(text=prompt_text))
+    clean_msg = (message or "").strip()
+    if clean_msg:
+        user_parts.append(types.Part.from_text(text=clean_msg))
+    elif user_parts:
+        user_parts.append(types.Part.from_text(text="Please inspect this image and help me with it."))
+
+    if not user_parts:
+        return ""
+
     api_messages.append(types.Content(role="user", parts=user_parts))
 
     response = client.models.generate_content(
@@ -471,54 +746,20 @@ def respond_to_customer(message, history, current_catalog_csv, image_paths=None)
             temperature=0.1,
         ),
     )
-    return response.text
+    return response.text or ""
 
 
-def on_image_uploaded(img_path):
-    if img_path:
-        return (
-            gr.update(visible=True),
-            gr.update(visible=True),
-            gr.update(visible=True),
-        )
-    return (
-        gr.update(visible=False),
-        gr.update(visible=False),
-        gr.update(visible=False),
-    )
-
-
-def send_photo_with_prompt(img_path, photo_prompt, history, current_catalog_csv, current_status):
-    history = list(history or [])
-    active_csv = current_catalog_csv if current_catalog_csv else default_catalog_csv
-    if not img_path:
-        return (
-            None,
-            "",
-            gr.update(visible=False),
-            gr.update(visible=False),
-            gr.update(visible=False),
-            history,
-            current_status,
-        )
-
-    prompt = (photo_prompt or "").strip() or (
-        "Inspect this image and give a helpful hardware/store response based on the catalog when relevant."
-    )
-    reply = respond_to_customer(prompt, history, active_csv, image_paths=[img_path])
-    history.append({"role": "user", "content": {"path": img_path}})
-    if (photo_prompt or "").strip():
-        history.append({"role": "user", "content": photo_prompt.strip()})
-    history.append({"role": "assistant", "content": reply})
-    return (
-        None,
-        "",
-        gr.update(visible=False),
-        gr.update(visible=False),
-        gr.update(visible=False),
-        history,
-        current_status,
-    )
+def handle_photo_payload(payload_str, current_photo_path):
+    if not payload_str or not payload_str.strip():
+        return None
+    try:
+        data = json.loads(payload_str)
+        file_name = data.get("name") or "image.png"
+        data_url = data.get("data_url") or ""
+        saved_path = _save_data_url_to_temp(data_url, file_name=file_name)
+        return saved_path or current_photo_path
+    except Exception:
+        return current_photo_path
 
 
 def handle_csv_payload(payload_str, history, current_catalog_csv, current_status):
@@ -545,7 +786,19 @@ def handle_csv_payload(payload_str, history, current_catalog_csv, current_status
     return active_csv, status_msg, history
 
 
-def chat_step(submission, history, current_catalog_csv, current_status):
+def _build_user_chat_entry(image_paths: list[str], text: str):
+    """Build valid Chatbot message entries for image(s) and/or text."""
+    entries = []
+    for img in (image_paths or []):
+        if img and os.path.exists(img):
+            entries.append({"role": "user", "content": gr.Image(img)})
+    clean_text = (text or "").strip()
+    if clean_text:
+        entries.append({"role": "user", "content": clean_text})
+    return entries
+
+
+def chat_step(submission, attached_photo_path, photo_payload_str, history, current_catalog_csv, current_status):
     history = list(history or [])
     active_csv = current_catalog_csv if current_catalog_csv else default_catalog_csv
     status_msg = current_status
@@ -557,7 +810,14 @@ def chat_step(submission, history, current_catalog_csv, current_status):
         text = (str(submission) if submission else "").strip()
         files = []
 
+    resolved_photo = attached_photo_path
+    if not resolved_photo and photo_payload_str and photo_payload_str.strip():
+        resolved_photo = handle_photo_payload(photo_payload_str, None)
+
     image_paths = []
+    if resolved_photo and os.path.exists(resolved_photo):
+        image_paths.append(resolved_photo)
+
     for f_item in files:
         f_path = _extract_file_path(f_item)
         if not f_path:
@@ -568,34 +828,35 @@ def chat_step(submission, history, current_catalog_csv, current_status):
                     active_csv, status_msg = parse_csv_content(f.read(), file_name=os.path.basename(f_path))
             except Exception as e:
                 status_msg = f"Could not read CSV ({e})."
-        else:
+        elif f_path not in image_paths:
             image_paths.append(f_path)
 
     if not text and files and not image_paths:
         text = "I just uploaded a new CSV catalog. Please confirm it is ready."
 
     if not text and not image_paths:
-        return {"text": "", "files": []}, history, active_csv, status_msg
+        return {"text": "", "files": []}, None, "", history, active_csv, status_msg
 
     reply = respond_to_customer(text, history, active_csv, image_paths=image_paths)
-    if image_paths:
-        for img in image_paths:
-            history.append({"role": "user", "content": {"path": img}})
-        if text:
-            history.append({"role": "user", "content": text})
-    else:
-        history.append({"role": "user", "content": text})
-
+    history.extend(_build_user_chat_entry(image_paths, text))
     history.append({"role": "assistant", "content": reply})
-    return {"text": "", "files": []}, history, active_csv, status_msg
+    return {"text": "", "files": []}, None, "", history, active_csv, status_msg
 
 
-def example_step(example_text, history, current_catalog_csv, current_status):
-    return chat_step({"text": example_text, "files": []}, history, current_catalog_csv, current_status)
+def example_step(example_text, attached_photo_path, photo_payload_str, history, current_catalog_csv, current_status):
+    return chat_step(
+        {"text": example_text, "files": []},
+        attached_photo_path,
+        photo_payload_str,
+        history,
+        current_catalog_csv,
+        current_status,
+    )
 
 
 with gr.Blocks() as demo:
     catalog_state = gr.State(default_catalog_csv)
+    attached_photo_state = gr.State(None)
 
     gr.Markdown("# Vexquora AI — PC Hardware Specialist (v1.2)")
     status_box = gr.Textbox(
@@ -621,21 +882,11 @@ with gr.Blocks() as demo:
         visible=True,
     )
 
-    image_picker = gr.Image(
-        label="Upload Photo",
-        elem_id="gradio_image_picker",
-        type="filepath",
-        sources=["upload"],
-        visible=False,
+    photo_payload_box = gr.Textbox(
+        elem_id="photo_payload_box",
+        value="",
+        visible=True,
     )
-
-    photo_prompt_box = gr.Textbox(
-        label="Question about the photo (optional)",
-        placeholder="Ask what this component is, check compatibility, or compare with the catalog...",
-        visible=False,
-    )
-
-    btn_send_photo = gr.Button("Send photo", variant="primary", visible=False)
 
     with gr.Group(elem_id="composer_wrapper"):
         msg_box = gr.MultimodalTextbox(
@@ -651,16 +902,10 @@ with gr.Blocks() as demo:
         ex2 = gr.Button("How much is the 5090?", size="sm")
         ex3 = gr.Button("Is the Ryzen 5 5600 available?", size="sm")
 
-    image_picker.change(
-        fn=on_image_uploaded,
-        inputs=[image_picker],
-        outputs=[image_picker, photo_prompt_box, btn_send_photo],
-    )
-
-    btn_send_photo.click(
-        fn=send_photo_with_prompt,
-        inputs=[image_picker, photo_prompt_box, chatbot, catalog_state, status_box],
-        outputs=[image_picker, photo_prompt_box, image_picker, photo_prompt_box, btn_send_photo, chatbot, status_box],
+    photo_payload_box.change(
+        fn=handle_photo_payload,
+        inputs=[photo_payload_box, attached_photo_state],
+        outputs=[attached_photo_state],
     )
 
     csv_payload_box.change(
@@ -671,15 +916,15 @@ with gr.Blocks() as demo:
 
     msg_box.submit(
         fn=chat_step,
-        inputs=[msg_box, chatbot, catalog_state, status_box],
-        outputs=[msg_box, chatbot, catalog_state, status_box],
+        inputs=[msg_box, attached_photo_state, photo_payload_box, chatbot, catalog_state, status_box],
+        outputs=[msg_box, attached_photo_state, photo_payload_box, chatbot, catalog_state, status_box],
     )
 
     for btn in (ex1, ex2, ex3):
         btn.click(
             fn=example_step,
-            inputs=[btn, chatbot, catalog_state, status_box],
-            outputs=[msg_box, chatbot, catalog_state, status_box],
+            inputs=[btn, attached_photo_state, photo_payload_box, chatbot, catalog_state, status_box],
+            outputs=[msg_box, attached_photo_state, photo_payload_box, chatbot, catalog_state, status_box],
         )
 
     gr.HTML(
@@ -689,7 +934,8 @@ with gr.Blocks() as demo:
     )
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 7860))
+    gr.close_all()
+    port = int(os.environ["PORT"]) if os.environ.get("PORT") else None
     demo.launch(
         server_name="0.0.0.0",
         server_port=port,
