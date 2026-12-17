@@ -736,15 +736,9 @@ def respond_to_customer(message, history, current_catalog_csv, image_paths=None)
         return ""
 
     api_messages.append(types.Content(role="user", parts=user_parts))
-    
-print(
-        f"[VEXQUORA CHAT] Message: {clean_msg!r} | Images: {len(image_paths or [])}",
-        file=sys.stdout,
-        flush=True,
-    )
 
-print(
-        f"[VEXQUORA EVENT] New submission -> text={text!r}, photos={len(image_paths)}, catalog={status_msg!r}",
+    print(
+        f"[VEXQUORA CHAT] Message: {clean_msg!r} | Images: {len(image_paths or [])}",
         file=sys.stdout,
         flush=True,
     )
@@ -848,6 +842,12 @@ def chat_step(submission, attached_photo_path, photo_payload_str, history, curre
     if not text and not image_paths:
         return {"text": "", "files": []}, None, "", history, active_csv, status_msg
 
+        print(
+            f"[VEXQUORA EVENT] New submission -> text={text!r}, photos={len(image_paths)}, catalog={status_msg!r}",
+            file=sys.stdout,
+            flush=True,
+        )
+    
     reply = respond_to_customer(text, history, active_csv, image_paths=image_paths)
     history.extend(_build_user_chat_entry(image_paths, text))
     history.append({"role": "assistant", "content": reply})
