@@ -10,7 +10,6 @@ import gradio as gr
 from google import genai
 from google.genai import types
 
-# 1. Hardware store product catalog (sample demo pricing aligned with late-2026 market trends)
 products = [
     {"Product": "Ryzen 7 9800X3D", "Price_USD": 599, "Stock": 5},
     {"Product": "ASUS ROG ASTRAL GeForce RTX 5090 White OC Edition", "Price_USD": 9899, "Stock": 2},
@@ -84,7 +83,6 @@ products = [
 df = pd.DataFrame(products)
 default_catalog_csv = df.to_csv(index=False)
 
-# 2. Initialize Gemini client using server environment variable
 client = genai.Client(api_key=os.environ.get("GEMINI_API_KEY"))
 
 custom_css = """
