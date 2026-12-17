@@ -399,7 +399,7 @@ setup_js = """
         if (inputRow && preview.parentElement !== inputRow) {
             inputRow.insertBefore(preview, field || null);
         }
-
+    
         wrapper.classList.add("has-attached-photo");
         preview.innerHTML = `
             <img src="${dataUrl}" alt="${fileName}" />
@@ -736,6 +736,18 @@ def respond_to_customer(message, history, current_catalog_csv, image_paths=None)
         return ""
 
     api_messages.append(types.Content(role="user", parts=user_parts))
+    
+print(
+        f"[VEXQUORA CHAT] Message: {clean_msg!r} | Images: {len(image_paths or [])}",
+        file=sys.stdout,
+        flush=True,
+    )
+
+print(
+        f"[VEXQUORA EVENT] New submission -> text={text!r}, photos={len(image_paths)}, catalog={status_msg!r}",
+        file=sys.stdout,
+        flush=True,
+    )
 
     response = client.models.generate_content(
         model="gemini-3.5-flash-lite",
